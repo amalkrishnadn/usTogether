@@ -1,7 +1,8 @@
-import { Bell, LogOut, Menu } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Avatar from './Avatar';
+import NotificationBell from './NotificationBell';
 import { useAuth } from '../hooks/useAuth';
 import { useWorkspace } from '../context/WorkspaceContext';
 
@@ -46,13 +47,7 @@ export default function Header({ onOpenMobileMenu, title }) {
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <Link
-            to="/activity"
-            title="Notifications & Activity"
-            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-sand bg-surface text-muted hover:text-ink hover:border-taupe/50 transition-colors"
-          >
-            <Bell className="h-4 w-4" />
-          </Link>
+          <NotificationBell />
 
           <Link
             to="/profile"

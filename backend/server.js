@@ -1,4 +1,6 @@
 import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -9,19 +11,38 @@ import mongoose from 'mongoose';
 
 import connectDB from './config/db.js';
 import Workspace from './models/workspaceModel.js';
+import HabitLog from './models/habitLogModel.js';
+import Notification from './models/notificationModel.js';
 import authRoutes from './routes/authRoutes.js';
 import workspaceRoutes from './routes/workspaceRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
+import eventRoutes from './routes/eventRoutes.js';
+import goalRoutes from './routes/goalRoutes.js';
+import habitRoutes from './routes/habitRoutes.js';
+import dashboardRoutes from './routes/dashboardRoutes.js';
+import activityRoutes from './routes/activityRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import noteRoutes from './routes/noteRoutes.js';
+import bucketRoutes from './routes/bucketRoutes.js';
+import wishlistRoutes from './routes/wishlistRoutes.js';
 import { initSocket } from './sockets/socket.js';
+import { sanitizeRequest } from './middleware/sanitizeMiddleware.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
 dotenv.config({ path: new URL('./.env', import.meta.url) });
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 5001;
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 // Security & request parsing middleware
 app.use(helmet());
@@ -34,6 +55,7 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(sanitizeRequest);
 
 // Rate limiting
 const authLimiter = rateLimit({
@@ -71,6 +93,27 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/workspace', workspaceRoutes);
 app.use('/api/tasks', taskRoutes);
+app.use('/api/events', eventRoutes);
+app.use('/api/goals', goalRoutes);
+app.use('/api/habits', habitRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/activities', activityRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/notes', noteRoutes);
+app.use('/api/bucket', bucketRoutes);
+app.use('/api/wishlist', wishlistRoutes);
+
+// Optional single-service production static frontend serving
+if (process.env.SERVE_FRONTEND === 'true') {
+  const distPath = path.resolve(__dirname, '../frontend/dist');
+  app.use(express.static(distPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    return res.sendFile(path.join(distPath, 'index.html'));
+  });
+}
 
 // Error handling
 app.use(notFound);
@@ -80,11 +123,32 @@ app.use(errorHandler);
 initSocket(server, CLIENT_URL);
 
 const startServer = async () => {
+  if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
+    console.error('Missing required MONGO_URI or JWT_SECRET in environment.');
+    process.exit(1);
+  }
+
   await connectDB();
-  await Workspace.syncIndexes();
+  await Promise.all([
+    Workspace.syncIndexes(),
+    HabitLog.syncIndexes(),
+    Notification.syncIndexes(),
+  ]);
+
   server.listen(PORT, () => {
     console.log(`UsTogether server listening on port ${PORT}`);
   });
 };
+
+const shutdown = async (signal) => {
+  console.log(`${signal} received. Closing server...`);
+  server.close(async () => {
+    await mongoose.connection.close();
+    process.exit(0);
+  });
+};
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 
 startServer();

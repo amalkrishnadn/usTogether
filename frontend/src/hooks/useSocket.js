@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 
+const getSocketBaseUrl = () => {
+  if (import.meta.env.VITE_SOCKET_URL) {
+    return import.meta.env.VITE_SOCKET_URL;
+  }
+  const apiUrl = import.meta.env.VITE_API_URL || '';
+  if (apiUrl.startsWith('http://') || apiUrl.startsWith('https://')) {
+    return apiUrl.replace(/\/api\/?$/, '');
+  }
+  return '/';
+};
+
 export const useSocket = (workspaceId) => {
   const [socket, setSocket] = useState(null);
 
@@ -10,7 +21,7 @@ export const useSocket = (workspaceId) => {
       return undefined;
     }
 
-    const client = io('/', {
+    const client = io(getSocketBaseUrl(), {
       withCredentials: true,
       transports: ['websocket', 'polling'],
     });

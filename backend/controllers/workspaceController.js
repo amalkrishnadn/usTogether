@@ -2,6 +2,7 @@ import Workspace from '../models/workspaceModel.js';
 import User from '../models/userModel.js';
 import { generateInviteCode } from '../utils/generateInviteCode.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
+import { createActivity } from '../utils/createActivity.js';
 import { formatWorkspace } from './authController.js';
 
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -139,6 +140,16 @@ export const joinWorkspace = async (req, res, next) => {
 
     await User.findByIdAndUpdate(req.user._id, {
       workspaceId: updatedWorkspace._id,
+    });
+
+    await createActivity({
+      workspaceId: updatedWorkspace._id,
+      actor: req.user._id,
+      action: 'joined',
+      entityType: 'workspace',
+      entityId: updatedWorkspace._id,
+      entityTitle: updatedWorkspace.name,
+      message: `${req.user.name.split(' ')[0]} joined "${updatedWorkspace.name}".`,
     });
 
     return res.status(200).json({

@@ -1,0 +1,121 @@
+import Notification from '../models/notificationModel.js';
+import Task from '../models/taskModel.js';
+import Event from '../models/eventModel.js';
+import { getIO } from '../sockets/socket.js';
+import { getTodayDateKey } from './workspaceHelpers.js';
+
+/**
+ * Persists one or more notifications in MongoDB and emits them in real time
+ * to each recipient's private socket room.
+ */
+export const createNotification = async ({
+  workspaceId,
+  recipient,
+  actor = null,
+  type,
+  title,
+  message,
+  entityType = 'task',
+  entityId = null,
+  link = '/dashboard',
+  dedupeKey,
+}) => {
+  try {
+    if (!workspaceId || !recipient || !title || !message) return null;
+
+    const payload = {
+      workspaceId,
+      recipient,
+      actor,
+      type,
+      title,
+      message,
+      entityType,
+      entityId,
+      link,
+    };
+    if (dedupeKey) payload.dedupeKey = dedupeKey;
+
+    const notification = await Notification.create(payload);
+    const populated = await Notification.findById(notification._id).populate(
+      'actor',
+      'name email avatar'
+    );
+
+    const io = getIO();
+    if (io && populated) {
+      io.to(`user:${recipient.toString()}`).emit(
+        'notification:new',
+        populated
+      );
+    }
+
+    return populated;
+  } catch (error) {
+    // Ignore duplicate reminder notifications
+    if (error.code === 11000) return null;
+    console.error('Notification creation error:', error.message);
+    return null;
+  }
+};
+
+/**
+ * Generates persistent deadline & event reminder notifications once per day
+ * when a task is due within 24 hours or an event starts within 24 hours.
+ */
+export const syncUpcomingReminders = async (workspaceId, userId) => {
+  try {
+    const now = new Date();
+    const todayKey = getTodayDateKey(now);
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const tomorrowKey = getTodayDateKey(tomorrow);
+    const startOfToday = new Date(`${todayKey}T00:00:00.000Z`);
+    const endOfTomorrow = new Date(`${tomorrowKey}T23:59:59.999Z`);
+
+    const [dueTasks, upcomingEvents] = await Promise.all([
+      Task.find({
+        workspaceId,
+        assignedTo: userId,
+        status: { $ne: 'Completed' },
+        dueDate: { $gte: startOfToday, $lte: endOfTomorrow },
+      }).lean(),
+      Event.find({
+        workspaceId,
+        participants: userId,
+        startDate: { $gte: now, $lte: tomorrow },
+      }).lean(),
+    ]);
+
+    for (const task of dueTasks) {
+      const dueKey = new Date(task.dueDate).toISOString().slice(0, 10);
+      const whenLabel = dueKey === todayKey ? 'today' : 'tomorrow';
+      await createNotification({
+        workspaceId,
+        recipient: userId,
+        type: 'task_deadline',
+        title: 'Task deadline approaching',
+        message: `"${task.title}" is due ${whenLabel}.`,
+        entityType: 'task',
+        entityId: task._id,
+        link: '/tasks',
+        dedupeKey: `task_deadline:${task._id}:${userId}:${todayKey}`,
+      });
+    }
+
+    for (const event of upcomingEvents) {
+      await createNotification({
+        workspaceId,
+        recipient: userId,
+        type: 'event_reminder',
+        title: 'Upcoming event reminder',
+        message: `"${event.title}" is coming up within 24 hours.`,
+        entityType: 'event',
+        entityId: event._id,
+        link: '/calendar',
+        dedupeKey: `event_reminder:${event._id}:${userId}:${todayKey}`,
+      });
+    }
+  } catch (error) {
+    console.error('Reminder sync error:', error.message);
+  }
+};

@@ -5,6 +5,7 @@ import {
   clearTokenCookie,
 } from '../utils/generateToken.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
+import { createActivity } from '../utils/createActivity.js';
 
 export const formatWorkspace = (workspace) => {
   if (!workspace) return null;
@@ -123,6 +124,16 @@ export const registerUser = async (req, res, next) => {
       user.workspaceId = joinedWorkspace._id;
       await user.save();
       workspace = formatWorkspace(joinedWorkspace);
+
+      await createActivity({
+        workspaceId: joinedWorkspace._id,
+        actor: user._id,
+        action: 'joined',
+        entityType: 'workspace',
+        entityId: joinedWorkspace._id,
+        entityTitle: joinedWorkspace.name,
+        message: `${user.name.split(' ')[0]} joined "${joinedWorkspace.name}".`,
+      });
     }
 
     generateTokenAndSetCookie(res, user._id);

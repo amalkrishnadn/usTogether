@@ -63,7 +63,11 @@ router.put(
       .trim()
       .isLength({ max: 200 })
       .withMessage('Bio cannot exceed 200 characters'),
-    body('avatar').optional().trim(),
+    body('avatar')
+      .optional({ values: 'falsy' })
+      .trim()
+      .isURL({ protocols: ['http', 'https'], require_protocol: true })
+      .withMessage('Avatar must be a valid URL starting with http:// or https://'),
   ],
   updateProfile
 );

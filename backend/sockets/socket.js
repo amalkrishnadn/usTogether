@@ -45,6 +45,10 @@ export const initSocket = (httpServer, clientUrl) => {
   });
 
   ioInstance.on('connection', (socket) => {
+    if (socket.user?._id) {
+      socket.join(`user:${socket.user._id.toString()}`);
+    }
+
     socket.on('join-workspace', (workspaceId) => {
       if (
         workspaceId &&

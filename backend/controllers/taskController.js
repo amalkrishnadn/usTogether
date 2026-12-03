@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import Task from '../models/taskModel.js';
 import { getIO } from '../sockets/socket.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
+import { createActivity } from '../utils/createActivity.js';
+import { createNotification } from '../utils/createNotification.js';
 
 const POPULATE_FIELDS = [
   { path: 'createdBy', select: 'name email avatar' },
@@ -238,6 +240,34 @@ export const createTask = async (req, res, next) => {
     const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:created', populated);
 
+    const actorFirst = req.user.name.split(' ')[0];
+    await createActivity({
+      workspaceId: req.workspaceId,
+      actor: req.user._id,
+      action: 'created',
+      entityType: 'task',
+      entityId: task._id,
+      entityTitle: task.title,
+      message: `${actorFirst} created task "${task.title}".`,
+    });
+
+    const partnerRecipients = assigneeCheck.assignees.filter(
+      (id) => id.toString() !== req.user._id.toString()
+    );
+    for (const recipientId of partnerRecipients) {
+      await createNotification({
+        workspaceId: req.workspaceId,
+        recipient: recipientId,
+        actor: req.user._id,
+        type: 'task_assigned',
+        title: 'New task assigned',
+        message: `${actorFirst} assigned you "${task.title}".`,
+        entityType: 'task',
+        entityId: task._id,
+        link: '/tasks',
+      });
+    }
+
     return res.status(201).json({
       success: true,
       message: 'Task created.',
@@ -266,6 +296,9 @@ export const updateTask = async (req, res, next) => {
         message: 'Task not found in your workspace.',
       });
     }
+
+    const prevStatus = task.status;
+    const prevAssignees = new Set(task.assignedTo.map((id) => id.toString()));
 
     const { title, description, assignedTo, priority, status, category, dueDate } =
       req.body;
@@ -307,6 +340,59 @@ export const updateTask = async (req, res, next) => {
     const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:updated', populated);
 
+    const actorFirst = req.user.name.split(' ')[0];
+    const becameCompleted = prevStatus !== 'Completed' && task.status === 'Completed';
+    const becameReopened = prevStatus === 'Completed' && task.status !== 'Completed';
+
+    await createActivity({
+      workspaceId: req.workspaceId,
+      actor: req.user._id,
+      action: becameCompleted ? 'completed' : becameReopened ? 'reopened' : 'updated',
+      entityType: 'task',
+      entityId: task._id,
+      entityTitle: task.title,
+      message: becameCompleted
+        ? `${actorFirst} completed "${task.title}".`
+        : becameReopened
+        ? `${actorFirst} reopened "${task.title}".`
+        : `${actorFirst} updated task "${task.title}".`,
+    });
+
+    const partnerId = req.workspace.members.find(
+      (id) => !id.equals(req.user._id)
+    );
+
+    if (becameCompleted && partnerId) {
+      await createNotification({
+        workspaceId: req.workspaceId,
+        recipient: partnerId,
+        actor: req.user._id,
+        type: 'task_completed',
+        title: 'Task completed',
+        message: `${actorFirst} completed "${task.title}".`,
+        entityType: 'task',
+        entityId: task._id,
+        link: '/tasks',
+      });
+    } else if (assignedTo !== undefined) {
+      for (const id of task.assignedTo) {
+        const idStr = id.toString();
+        if (idStr !== req.user._id.toString() && !prevAssignees.has(idStr)) {
+          await createNotification({
+            workspaceId: req.workspaceId,
+            recipient: idStr,
+            actor: req.user._id,
+            type: 'task_assigned',
+            title: 'Task assigned to you',
+            message: `${actorFirst} assigned you "${task.title}".`,
+            entityType: 'task',
+            entityId: task._id,
+            link: '/tasks',
+          });
+        }
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Task updated.',
@@ -335,6 +421,16 @@ export const deleteTask = async (req, res, next) => {
     }
 
     emitWorkspaceTaskEvent(req.workspaceId, 'task:deleted', { _id: task._id });
+
+    await createActivity({
+      workspaceId: req.workspaceId,
+      actor: req.user._id,
+      action: 'deleted',
+      entityType: 'task',
+      entityId: task._id,
+      entityTitle: task.title,
+      message: `${req.user.name.split(' ')[0]} deleted task "${task.title}".`,
+    });
 
     return res.status(200).json({
       success: true,
