@@ -1,0 +1,30 @@
+export function SkeletonBlock({ className = '' }) {
+  return (
+    <div
+      className={`animate-pulse rounded-xl bg-sand/60 ${className}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function PageLoadingSkeleton() {
+  return (
+    <div className="min-h-screen bg-linen p-6 md:p-10">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <SkeletonBlock className="h-7 w-56" />
+            <SkeletonBlock className="h-4 w-40" />
+          </div>
+          <SkeletonBlock className="h-10 w-32" />
+        </div>
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <SkeletonBlock className="h-36 w-full rounded-2xl" />
+          <SkeletonBlock className="h-36 w-full rounded-2xl" />
+          <SkeletonBlock className="h-36 w-full rounded-2xl" />
+        </div>
+        <SkeletonBlock className="h-64 w-full rounded-2xl" />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #F7F4EE;
+    color: #34342F;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-heading {
+    font-family: 'DM Serif Display', Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+}
+
+@layer components {
+  .card-base {
+    @apply bg-surface border border-sand rounded-2xl shadow-soft transition-all duration-200;
+  }
+
+  .card-interactive {
+    @apply card-base hover:shadow-card hover:border-taupe/50;
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-sand bg-surface px-4 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:border-taupe focus:outline-none focus:ring-2 focus:ring-taupe/20 transition-all duration-150;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-taupe px-5 py-2.5 text-sm font-medium text-white shadow-soft hover:bg-taupe-dark focus:outline-none focus:ring-2 focus:ring-taupe/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-sand bg-surface px-5 py-2.5 text-sm font-medium text-ink hover:bg-linen hover:border-taupe/50 focus:outline-none focus:ring-2 focus:ring-taupe/20 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium text-muted hover:text-ink hover:bg-taupe-light/60 transition-all duration-150;
+  }
+
+  .badge-soft {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium;
+  }
+}

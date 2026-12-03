@@ -1,0 +1,347 @@
+import mongoose from 'mongoose';
+import Task from '../models/taskModel.js';
+import { getIO } from '../sockets/socket.js';
+import { handleValidationErrors } from '../utils/validateRequest.js';
+
+const POPULATE_FIELDS = [
+  { path: 'createdBy', select: 'name email avatar' },
+  { path: 'assignedTo', select: 'name email avatar' },
+  { path: 'completedBy', select: 'name email avatar' },
+];
+
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const getStartOfTodayUTC = () => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+};
+
+const parseDueDate = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T00:00:00.000Z`);
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const validateAssignees = (assignedToInput, workspace, fallbackUserId) => {
+  if (assignedToInput === undefined) {
+    return { valid: true, assignees: [fallbackUserId] };
+  }
+
+  if (!Array.isArray(assignedToInput) || assignedToInput.length === 0) {
+    return {
+      valid: false,
+      message: 'Please assign the task to yourself, your partner, or both.',
+    };
+  }
+
+  const memberSet = new Set(workspace.members.map((id) => id.toString()));
+  const uniqueIds = [];
+
+  for (const rawId of assignedToInput) {
+    const idStr = rawId?.toString();
+    if (!idStr || !mongoose.Types.ObjectId.isValid(idStr) || !memberSet.has(idStr)) {
+      return {
+        valid: false,
+        message: 'Tasks can only be assigned to active members of your workspace.',
+      };
+    }
+    if (!uniqueIds.includes(idStr)) {
+      uniqueIds.push(idStr);
+    }
+  }
+
+  return { valid: true, assignees: uniqueIds };
+};
+
+const emitWorkspaceTaskEvent = (workspaceId, eventName, payload) => {
+  const io = getIO();
+  if (io) {
+    io.to(`workspace:${workspaceId.toString()}`).emit(eventName, payload);
+  }
+};
+
+// @desc    Get tasks for authenticated user's workspace with filtering & sorting
+// @route   GET /api/tasks
+// @access  Private (Workspace member)
+export const getTasks = async (req, res, next) => {
+  try {
+    const {
+      view = 'all',
+      status,
+      priority,
+      category,
+      assignedTo,
+      overdue,
+      search,
+      sort = 'dueDate_asc',
+    } = req.query;
+
+    const filter = { workspaceId: req.workspaceId };
+    const partnerId = req.workspace.members.find(
+      (id) => !id.equals(req.user._id)
+    );
+
+    if (view === 'mine') {
+      filter.assignedTo = req.user._id;
+    } else if (view === 'partner') {
+      if (!partnerId) {
+        return res.status(200).json({
+          success: true,
+          tasks: [],
+          summary: { total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 },
+        });
+      }
+      filter.assignedTo = partnerId;
+    }
+
+    if (status && status !== 'All') {
+      filter.status = status;
+    }
+
+    if (priority && priority !== 'All') {
+      filter.priority = priority;
+    }
+
+    if (category && category !== 'All') {
+      filter.category = category;
+    }
+
+    if (assignedTo && assignedTo !== 'All') {
+      if (assignedTo === 'both') {
+        if (req.workspace.members.length < 2) {
+          return res.status(200).json({
+            success: true,
+            tasks: [],
+            summary: { total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 },
+          });
+        }
+        filter.assignedTo = { $all: req.workspace.members };
+      } else if (mongoose.Types.ObjectId.isValid(assignedTo)) {
+        filter.assignedTo = new mongoose.Types.ObjectId(assignedTo);
+      }
+    }
+
+    const startOfToday = getStartOfTodayUTC();
+    if (overdue === 'true') {
+      filter.dueDate = { $ne: null, $lt: startOfToday };
+      filter.status = { $ne: 'Completed' };
+    }
+
+    if (search && search.trim()) {
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
+      filter.$or = [{ title: regex }, { description: regex }];
+    }
+
+    let tasks = await Task.find(filter)
+      .populate(POPULATE_FIELDS)
+      .sort({ createdAt: -1 });
+
+    // Custom sorting to handle null due dates & priority ordering cleanly
+    const priorityRank = { High: 3, Medium: 2, Low: 1 };
+    tasks.sort((a, b) => {
+      if (sort === 'dueDate_asc') {
+        if (!a.dueDate && !b.dueDate) return new Date(b.createdAt) - new Date(a.createdAt);
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return new Date(a.dueDate) - new Date(b.dueDate);
+      }
+      if (sort === 'dueDate_desc') {
+        if (!a.dueDate && !b.dueDate) return new Date(b.createdAt) - new Date(a.createdAt);
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return new Date(b.dueDate) - new Date(a.dueDate);
+      }
+      if (sort === 'priority') {
+        const diff = (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0);
+        if (diff !== 0) return diff;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      }
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+
+    // Workspace-wide summary counts
+    const allWorkspaceTasks = await Task.find(
+      { workspaceId: req.workspaceId },
+      'status dueDate'
+    ).lean();
+
+    const summary = allWorkspaceTasks.reduce(
+      (acc, item) => {
+        acc.total += 1;
+        if (item.status === 'Pending') acc.pending += 1;
+        if (item.status === 'In Progress') acc.inProgress += 1;
+        if (item.status === 'Completed') acc.completed += 1;
+        if (
+          item.dueDate &&
+          new Date(item.dueDate) < startOfToday &&
+          item.status !== 'Completed'
+        ) {
+          acc.overdue += 1;
+        }
+        return acc;
+      },
+      { total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 }
+    );
+
+    return res.status(200).json({
+      success: true,
+      tasks,
+      summary,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Create a new task in the workspace
+// @route   POST /api/tasks
+// @access  Private (Workspace member)
+export const createTask = async (req, res, next) => {
+  try {
+    if (handleValidationErrors(req, res)) return;
+
+    const { title, description, assignedTo, priority, status, category, dueDate } =
+      req.body;
+
+    const assigneeCheck = validateAssignees(
+      assignedTo,
+      req.workspace,
+      req.user._id
+    );
+    if (!assigneeCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: assigneeCheck.message,
+      });
+    }
+
+    const finalStatus = status || 'Pending';
+    const isCompleted = finalStatus === 'Completed';
+
+    const task = await Task.create({
+      workspaceId: req.workspaceId,
+      title: title.trim(),
+      description: description ? description.trim() : '',
+      createdBy: req.user._id,
+      assignedTo: assigneeCheck.assignees,
+      priority: priority || 'Medium',
+      status: finalStatus,
+      category: category || 'Personal',
+      dueDate: parseDueDate(dueDate),
+      completedAt: isCompleted ? new Date() : null,
+      completedBy: isCompleted ? req.user._id : null,
+    });
+
+    const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
+    emitWorkspaceTaskEvent(req.workspaceId, 'task:created', populated);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Task created.',
+      task: populated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update an existing task in the workspace (equal permissions)
+// @route   PUT /api/tasks/:id
+// @access  Private (Workspace member)
+export const updateTask = async (req, res, next) => {
+  try {
+    if (handleValidationErrors(req, res)) return;
+
+    const task = await Task.findOne({
+      _id: req.params.id,
+      workspaceId: req.workspaceId,
+    });
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: 'Task not found in your workspace.',
+      });
+    }
+
+    const { title, description, assignedTo, priority, status, category, dueDate } =
+      req.body;
+
+    if (assignedTo !== undefined) {
+      const assigneeCheck = validateAssignees(
+        assignedTo,
+        req.workspace,
+        req.user._id
+      );
+      if (!assigneeCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: assigneeCheck.message,
+        });
+      }
+      task.assignedTo = assigneeCheck.assignees;
+    }
+
+    if (title !== undefined) task.title = title.trim();
+    if (description !== undefined) task.description = description.trim();
+    if (priority !== undefined) task.priority = priority;
+    if (category !== undefined) task.category = category;
+    if (dueDate !== undefined) task.dueDate = parseDueDate(dueDate);
+
+    if (status !== undefined && status !== task.status) {
+      task.status = status;
+      if (status === 'Completed') {
+        task.completedAt = new Date();
+        task.completedBy = req.user._id;
+      } else {
+        task.completedAt = null;
+        task.completedBy = null;
+      }
+    }
+
+    await task.save();
+
+    const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
+    emitWorkspaceTaskEvent(req.workspaceId, 'task:updated', populated);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Task updated.',
+      task: populated,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete a task in the workspace (equal permissions)
+// @route   DELETE /api/tasks/:id
+// @access  Private (Workspace member)
+export const deleteTask = async (req, res, next) => {
+  try {
+    const task = await Task.findOneAndDelete({
+      _id: req.params.id,
+      workspaceId: req.workspaceId,
+    });
+
+    if (!task) {
+      return res.status(404).json({
+        success: false,
+        message: 'Task not found in your workspace.',
+      });
+    }
+
+    emitWorkspaceTaskEvent(req.workspaceId, 'task:deleted', { _id: task._id });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Task deleted.',
+      taskId: task._id,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

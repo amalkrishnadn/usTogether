@@ -1,0 +1,70 @@
+import { createContext, useCallback, useEffect, useState } from 'react';
+import { AuthAPI } from '../services/AuthAPI';
+
+export const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [initialWorkspace, setInitialWorkspace] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const data = await AuthAPI.getMe();
+      setUser(data.user || null);
+      setInitialWorkspace(data.workspace || null);
+      return data;
+    } catch {
+      setUser(null);
+      setInitialWorkspace(null);
+      return null;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshUser();
+  }, [refreshUser]);
+
+  const login = async (credentials) => {
+    const data = await AuthAPI.login(credentials);
+    setUser(data.user);
+    setInitialWorkspace(data.workspace || null);
+    return data;
+  };
+
+  const register = async (payload) => {
+    const data = await AuthAPI.register(payload);
+    setUser(data.user);
+    setInitialWorkspace(data.workspace || null);
+    return data;
+  };
+
+  const logout = async () => {
+    await AuthAPI.logout();
+    setUser(null);
+    setInitialWorkspace(null);
+  };
+
+  const updateUser = (updatedUser) => {
+    setUser(updatedUser);
+  };
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        initialWorkspace,
+        loading,
+        login,
+        register,
+        logout,
+        refreshUser,
+        updateUser,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
