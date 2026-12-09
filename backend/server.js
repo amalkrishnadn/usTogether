@@ -38,7 +38,13 @@ const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 5001;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+const rawClientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+const allowedOrigins = rawClientUrl
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const CLIENT_URL =
+  allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins;
 
 if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
