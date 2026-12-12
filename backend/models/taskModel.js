@@ -84,6 +84,17 @@ const taskSchema = new mongoose.Schema(
 );
 
 taskSchema.index({ workspaceId: 1, status: 1, dueDate: 1 });
+// Automatically remove completed tasks 7 days after completion
+taskSchema.index(
+  { completedAt: 1 },
+  {
+    expireAfterSeconds: 7 * 24 * 60 * 60,
+    partialFilterExpression: {
+      status: 'Completed',
+      completedAt: { $type: 'date' },
+    },
+  }
+);
 
 const Task = mongoose.model('Task', taskSchema);
 

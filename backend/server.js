@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 
 import connectDB from './config/db.js';
 import Workspace from './models/workspaceModel.js';
+import Task from './models/taskModel.js';
 import HabitLog from './models/habitLogModel.js';
 import Notification from './models/notificationModel.js';
 import authRoutes from './routes/authRoutes.js';
@@ -137,6 +138,7 @@ const startServer = async () => {
   await connectDB();
   await Promise.all([
     Workspace.syncIndexes(),
+    Task.syncIndexes(),
     HabitLog.syncIndexes(),
     Notification.syncIndexes(),
   ]);

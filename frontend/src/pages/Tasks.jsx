@@ -52,7 +52,7 @@ export default function Tasks() {
     priority: 'All',
     category: 'All',
     assignedTo: 'All',
-    sort: 'dueDate_asc',
+    sort: 'newest',
     overdue: false,
   });
 
@@ -439,10 +439,10 @@ export default function Tasks() {
               }
               className="rounded-xl border border-sand bg-surface px-3 py-1.5 text-xs font-medium text-ink focus:border-taupe focus:outline-none"
             >
+              <option value="newest">Newest first</option>
               <option value="dueDate_asc">Due date (soonest)</option>
               <option value="dueDate_desc">Due date (latest)</option>
               <option value="priority">Priority (high to low)</option>
-              <option value="newest">Newest created</option>
             </select>
           </div>
         </div>
@@ -539,6 +539,13 @@ export default function Tasks() {
             </div>
           ))}
         </section>
+      )}
+
+      {tasks.length > 0 && (
+        <p className="text-center text-xs text-muted">
+          Completed tasks appear at the bottom and are automatically removed 7
+          days after completion.
+        </p>
       )}
 
       {/* Create / Edit Modal */}

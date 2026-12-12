@@ -6,6 +6,7 @@ import HabitLog from '../models/habitLogModel.js';
 import Activity from '../models/activityModel.js';
 import Workspace from '../models/workspaceModel.js';
 import { enrichHabit } from './habitController.js';
+import { purgeExpiredCompletedTasks } from './taskController.js';
 import { getTodayDateKey, isValidDateKey } from '../utils/workspaceHelpers.js';
 
 const shiftDateKey = (dateKey, deltaDays) => {
@@ -19,6 +20,8 @@ const shiftDateKey = (dateKey, deltaDays) => {
 // @access  Private (Workspace member)
 export const getDashboardData = async (req, res, next) => {
   try {
+    await purgeExpiredCompletedTasks(req.workspaceId);
+
     const todayKey = isValidDateKey(req.query.dateKey)
       ? req.query.dateKey
       : getTodayDateKey();
@@ -36,7 +39,7 @@ export const getDashboardData = async (req, res, next) => {
       await Promise.all([
         Task.find({ workspaceId: req.workspaceId })
           .populate('createdBy assignedTo completedBy', 'name email avatar')
-          .sort({ dueDate: 1, createdAt: -1 }),
+          .sort({ createdAt: -1 }),
         Event.find({
           workspaceId: req.workspaceId,
           endDate: { $gte: startOfToday },
@@ -91,7 +94,7 @@ export const getDashboardData = async (req, res, next) => {
       if (isOverdue) overdueTasksCount += 1;
 
       if (isDueToday || isOverdue) {
-        if (todaysTasks.length < 6) todaysTasks.push(task);
+        if (!isCompleted && todaysTasks.length < 6) todaysTasks.push(task);
       }
 
       if (isShared) {
@@ -200,6 +203,8 @@ export const getDashboardData = async (req, res, next) => {
 // @access  Private (Workspace member)
 export const getWeeklyReport = async (req, res, next) => {
   try {
+    await purgeExpiredCompletedTasks(req.workspaceId);
+
     const todayKey = isValidDateKey(req.query.dateKey)
       ? req.query.dateKey
       : getTodayDateKey();

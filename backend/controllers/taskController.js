@@ -58,6 +58,20 @@ const validateAssignees = (assignedToInput, workspace, fallbackUserId) => {
   return { valid: true, assignees: uniqueIds };
 };
 
+const COMPLETED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const purgeExpiredCompletedTasks = async (workspaceId) => {
+  const cutoff = new Date(Date.now() - COMPLETED_RETENTION_MS);
+  await Task.deleteMany({
+    workspaceId,
+    status: 'Completed',
+    $or: [
+      { completedAt: { $lte: cutoff } },
+      { completedAt: null, updatedAt: { $lte: cutoff } },
+    ],
+  });
+};
+
 const emitWorkspaceTaskEvent = (workspaceId, eventName, payload) => {
   const io = getIO();
   if (io) {
@@ -70,6 +84,8 @@ const emitWorkspaceTaskEvent = (workspaceId, eventName, payload) => {
 // @access  Private (Workspace member)
 export const getTasks = async (req, res, next) => {
   try {
+    await purgeExpiredCompletedTasks(req.workspaceId);
+
     const {
       view = 'all',
       status,
@@ -78,7 +94,7 @@ export const getTasks = async (req, res, next) => {
       assignedTo,
       overdue,
       search,
-      sort = 'dueDate_asc',
+      sort = 'newest',
     } = req.query;
 
     const filter = { workspaceId: req.workspaceId };
@@ -141,9 +157,22 @@ export const getTasks = async (req, res, next) => {
       .populate(POPULATE_FIELDS)
       .sort({ createdAt: -1 });
 
-    // Custom sorting to handle null due dates & priority ordering cleanly
+    // Always place incomplete tasks above completed tasks; newest tasks at top by default
     const priorityRank = { High: 3, Medium: 2, Low: 1 };
     tasks.sort((a, b) => {
+      const aCompleted = a.status === 'Completed';
+      const bCompleted = b.status === 'Completed';
+      if (aCompleted !== bCompleted) {
+        return aCompleted ? 1 : -1;
+      }
+
+      if (aCompleted && bCompleted) {
+        return (
+          new Date(b.completedAt || b.updatedAt) -
+          new Date(a.completedAt || a.updatedAt)
+        );
+      }
+
       if (sort === 'dueDate_asc') {
         if (!a.dueDate && !b.dueDate) return new Date(b.createdAt) - new Date(a.createdAt);
         if (!a.dueDate) return 1;
@@ -222,6 +251,18 @@ export const createTask = async (req, res, next) => {
 
     const finalStatus = status || 'Pending';
     const isCompleted = finalStatus === 'Completed';
+
+    if (
+      isCompleted &&
+      !assigneeCheck.assignees.some(
+        (id) => id.toString() === req.user._id.toString()
+      )
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the assigned person can mark this task as completed.',
+      });
+    }
 
     const task = await Task.create({
       workspaceId: req.workspaceId,
@@ -325,6 +366,21 @@ export const updateTask = async (req, res, next) => {
     if (dueDate !== undefined) task.dueDate = parseDueDate(dueDate);
 
     if (status !== undefined && status !== task.status) {
+      const touchesCompleted = status === 'Completed' || task.status === 'Completed';
+      const isCurrentAssignee = task.assignedTo.some((id) =>
+        id.equals(req.user._id)
+      );
+
+      if (touchesCompleted && task.assignedTo.length > 0 && !isCurrentAssignee) {
+        return res.status(403).json({
+          success: false,
+          message:
+            task.status === 'Completed'
+              ? 'Only the assigned person can reopen a completed task.'
+              : 'Only the assigned person can mark this task as completed.',
+        });
+      }
+
       task.status = status;
       if (status === 'Completed') {
         task.completedAt = new Date();

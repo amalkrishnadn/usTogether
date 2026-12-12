@@ -75,6 +75,67 @@ export default function TaskModal({
     return user ? [user._id] : [];
   };
 
+  const partnerFirst = partner?.name?.split(' ')[0] || 'Partner';
+  const existingAssigneeIds = (task?.assignedTo || []).map((m) =>
+    typeof m === 'string' ? m : m._id
+  );
+  const canCompleteExisting =
+    !isEditing ||
+    existingAssigneeIds.length === 0 ||
+    Boolean(user && existingAssigneeIds.includes(user._id));
+  const canSelectCompleted = isEditing
+    ? canCompleteExisting && form.assigneeScope !== 'partner'
+    : form.assigneeScope !== 'partner';
+
+  const modalCopy = (() => {
+    if (isEditing) {
+      if (form.assigneeScope === 'me') {
+        return {
+          title: 'Edit Your Task',
+          subtitle: 'Update details for your personal task.',
+        };
+      }
+      if (form.assigneeScope === 'partner') {
+        return {
+          title: `Edit ${partnerFirst}'s Task`,
+          subtitle: `Only ${partnerFirst} can mark this task as completed.`,
+        };
+      }
+      return {
+        title: 'Edit Shared Task',
+        subtitle: 'Both partners can update and complete this shared task.',
+      };
+    }
+
+    if (form.assigneeScope === 'me') {
+      return {
+        title: 'Your Task',
+        subtitle: 'Add a task assigned to yourself.',
+      };
+    }
+    if (form.assigneeScope === 'partner') {
+      return {
+        title: `${partnerFirst}'s Task`,
+        subtitle: `Assign a task for ${partnerFirst} to complete.`,
+      };
+    }
+    return {
+      title: 'New Shared Task',
+      subtitle: 'Add a shared task for both of you.',
+    };
+  })();
+
+  const handleScopeChange = (scope) => {
+    setForm((p) => ({
+      ...p,
+      assigneeScope: scope,
+      status:
+        !isEditing && scope === 'partner' && p.status === 'Completed'
+          ? 'Pending'
+          : p.status,
+    }));
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.title.trim()) {
@@ -110,14 +171,8 @@ export default function TaskModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-sand px-6 py-5">
           <div>
-            <h2 className="font-serif text-2xl text-ink">
-              {isEditing ? 'Edit Task' : 'New Shared Task'}
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              {isEditing
-                ? 'Both partners can update tasks in this workspace.'
-                : 'Add a task for yourself, your partner, or both of you.'}
-            </p>
+            <h2 className="font-serif text-2xl text-ink">{modalCopy.title}</h2>
+            <p className="mt-0.5 text-xs text-muted">{modalCopy.subtitle}</p>
           </div>
           <button
             type="button"
@@ -193,7 +248,7 @@ export default function TaskModal({
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setForm((p) => ({ ...p, assigneeScope: 'me' }))}
+                onClick={() => handleScopeChange('me')}
                 className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-medium transition-all ${
                   form.assigneeScope === 'me'
                     ? 'border-taupe bg-taupe-light text-ink shadow-soft'
@@ -207,9 +262,7 @@ export default function TaskModal({
               <button
                 type="button"
                 disabled={!partner}
-                onClick={() =>
-                  setForm((p) => ({ ...p, assigneeScope: 'partner' }))
-                }
+                onClick={() => handleScopeChange('partner')}
                 title={
                   partner
                     ? `Assign to ${partner.name}`
@@ -239,9 +292,7 @@ export default function TaskModal({
               <button
                 type="button"
                 disabled={!partner}
-                onClick={() =>
-                  setForm((p) => ({ ...p, assigneeScope: 'both' }))
-                }
+                onClick={() => handleScopeChange('both')}
                 title={
                   partner
                     ? 'Assign to both of you'
@@ -293,17 +344,27 @@ export default function TaskModal({
               <select
                 id="task-status"
                 value={form.status}
+                disabled={isEditing && task?.status === 'Completed' && !canCompleteExisting}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, status: e.target.value }))
                 }
-                className="input-field"
+                className="input-field disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {TASK_STATUSES.map((s) => (
-                  <option key={s} value={s}>
+                  <option
+                    key={s}
+                    value={s}
+                    disabled={s === 'Completed' && !canSelectCompleted}
+                  >
                     {s}
                   </option>
                 ))}
               </select>
+              {!canSelectCompleted && (
+                <p className="mt-1 text-[11px] text-muted">
+                  Only {partnerFirst} can mark this task completed.
+                </p>
+              )}
             </div>
           </div>
 

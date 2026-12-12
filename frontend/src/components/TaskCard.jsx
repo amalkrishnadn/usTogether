@@ -35,6 +35,9 @@ export default function TaskCard({
   const dueToday = isTaskDueToday(task);
 
   const assignees = task.assignedTo || [];
+  const canComplete =
+    assignees.length === 0 ||
+    assignees.some((m) => (typeof m === 'string' ? m : m._id) === currentUserId);
   const assigneeLabel =
     assignees.length >= 2
       ? 'Both'
@@ -52,9 +55,21 @@ export default function TaskCard({
         {/* Complete toggle */}
         <button
           type="button"
+          disabled={!canComplete}
           onClick={() => onToggleComplete(task)}
+          title={
+            canComplete
+              ? isCompleted
+                ? 'Mark task as pending'
+                : 'Complete task'
+              : `Only ${assigneeLabel} can mark this task as completed`
+          }
           aria-label={isCompleted ? 'Mark task as pending' : 'Complete task'}
-          className="mt-0.5 shrink-0 text-taupe-dark hover:text-ink transition-colors"
+          className={`mt-0.5 shrink-0 transition-colors ${
+            canComplete
+              ? 'text-taupe-dark hover:text-ink'
+              : 'text-muted/40 cursor-not-allowed'
+          }`}
         >
           {isCompleted ? (
             <CheckCircle2 className="h-5 w-5 text-taupe-dark" />
@@ -135,13 +150,23 @@ export default function TaskCard({
             <select
               aria-label="Change status"
               value={task.status}
+              disabled={isCompleted && !canComplete}
+              title={
+                !canComplete
+                  ? `Only ${assigneeLabel} can mark this task as completed`
+                  : undefined
+              }
               onChange={(e) =>
                 onQuickUpdate(task._id, { status: e.target.value })
               }
-              className="cursor-pointer rounded-full border border-sand bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-taupe focus:outline-none"
+              className="cursor-pointer rounded-full border border-sand bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-taupe focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {TASK_STATUSES.map((s) => (
-                <option key={s} value={s}>
+                <option
+                  key={s}
+                  value={s}
+                  disabled={s === 'Completed' && !canComplete}
+                >
                   {s}
                 </option>
               ))}

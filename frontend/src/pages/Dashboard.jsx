@@ -441,6 +441,12 @@ export default function Dashboard() {
                   {activeTaskList.map((task) => {
                     const completed = task.status === 'Completed';
                     const overdue = isTaskOverdue(task);
+                    const assignees = task.assignedTo || [];
+                    const canComplete =
+                      assignees.length === 0 ||
+                      assignees.some(
+                        (m) => (typeof m === 'string' ? m : m._id) === user?._id
+                      );
                     return (
                       <div
                         key={task._id}
@@ -449,9 +455,19 @@ export default function Dashboard() {
                         <div className="flex items-center gap-3 min-w-0">
                           <button
                             type="button"
+                            disabled={!canComplete}
                             onClick={() => handleToggleTask(task)}
+                            title={
+                              canComplete
+                                ? 'Toggle task completion'
+                                : 'Only the assigned partner can mark this task as completed'
+                            }
                             aria-label="Toggle task completion"
-                            className="shrink-0 text-taupe-dark hover:text-ink"
+                            className={`shrink-0 transition-colors ${
+                              canComplete
+                                ? 'text-taupe-dark hover:text-ink'
+                                : 'text-muted/40 cursor-not-allowed'
+                            }`}
                           >
                             {completed ? (
                               <CheckCircle2 className="h-4 w-4" />
