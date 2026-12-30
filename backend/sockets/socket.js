@@ -19,6 +19,7 @@ const parseCookies = (cookieHeader = '') => {
 
 export const initSocket = (httpServer, clientUrl) => {
   ioInstance = new Server(httpServer, {
+    addTrailingSlash: false,
     cors: {
       origin: clientUrl,
       credentials: true,

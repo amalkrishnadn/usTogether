@@ -31,6 +31,7 @@ export const useSocket = (workspaceId) => {
         withCredentials: true,
         transports: proxied ? ['polling'] : ['websocket', 'polling'],
         upgrade: !proxied,
+        addTrailingSlash: !proxied,
         autoConnect: false,
       });
       client.on('connect', () => client.emit('join-workspace', workspaceId));
