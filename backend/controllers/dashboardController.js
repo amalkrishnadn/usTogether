@@ -39,25 +39,25 @@ export const getDashboardData = async (req, res, next) => {
       await Promise.all([
         Task.find({ workspaceId: req.workspaceId })
           .populate('createdBy assignedTo completedBy', 'name email avatar')
-          .sort({ createdAt: -1 }),
+          .sort({ createdAt: -1 }).lean(),
         Event.find({
           workspaceId: req.workspaceId,
           endDate: { $gte: startOfToday },
         })
           .populate('participants createdBy', 'name email avatar')
           .sort({ startDate: 1 })
-          .limit(5),
+          .limit(5).lean(),
         Goal.find({ workspaceId: req.workspaceId })
           .populate('assignedTo', 'name email avatar')
-          .sort({ status: 1, targetDate: 1, createdAt: -1 }),
+          .sort({ status: 1, targetDate: 1, createdAt: -1 }).lean(),
         Habit.find({ workspaceId: req.workspaceId })
           .populate('assignedTo', 'name email avatar')
-          .sort({ createdAt: -1 }),
+          .sort({ createdAt: -1 }).lean(),
         HabitLog.find({ workspaceId: req.workspaceId }).lean(),
         Activity.find({ workspaceId: req.workspaceId })
-          .populate('actor', 'name email avatar')
+          .select('entityType message createdAt')
           .sort({ createdAt: -1 })
-          .limit(6),
+          .limit(6).lean(),
       ]);
 
     let completedTasksCount = 0;

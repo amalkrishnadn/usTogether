@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckSquare,
@@ -17,6 +17,7 @@ import { SkeletonBlock } from '../components/LoadingSkeleton';
 import { useAuth } from '../hooks/useAuth';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { TaskAPI } from '../services/TaskAPI';
+import { applyTaskChange, filterTasks, summarizeTasks, optimisticTask } from '../utils/taskCollection';
 import { getErrorMessage } from '../services/AxiosConfig';
 import {
   TASK_CATEGORIES,
@@ -34,14 +35,13 @@ export default function Tasks() {
   const { user } = useAuth();
   const { partner, socket } = useWorkspace();
 
-  const [tasks, setTasks] = useState([]);
-  const [summary, setSummary] = useState({
-    total: 0,
-    pending: 0,
-    inProgress: 0,
-    completed: 0,
-    overdue: 0,
-  });
+  const [serverTasks, setServerTasks] = useState([]);
+  const [pending, setPending] = useState({});
+  const pendingIds = useRef(new Set());
+  const activeRead = useRef(null);
+  const socketRef = useRef(socket);
+  socketRef.current = socket;
+  const deletedIds = useRef(new Set());
   const [loading, setLoading] = useState(true);
   const [layoutMode, setLayoutMode] = useState('list');
 
@@ -63,38 +63,68 @@ export default function Tasks() {
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [deletingTask, setDeletingTask] = useState(false);
 
+  const applyChange = useCallback((task, deleted = false) => {
+    if (!task?._id) return;
+    if (deleted) deletedIds.current.add(task._id);
+    else if (deletedIds.current.has(task._id)) return;
+    activeRead.current?.changes.push([task, deleted]);
+    setServerTasks((prev) => applyTaskChange(prev, task, deleted));
+  }, []);
+
   const fetchTasks = useCallback(async () => {
+    if (activeRead.current) return;
+    const read = { changes: [] };
+    activeRead.current = read;
     try {
-      const data = await TaskAPI.getTasks(filters);
-      setTasks(data.tasks || []);
-      if (data.summary) setSummary(data.summary);
+      const data = await TaskAPI.getTasks();
+      if (activeRead.current !== read) return;
+      // Preserve changes received while a snapshot was in flight.
+      setServerTasks(read.changes.reduce((list, [task, deleted]) => applyTaskChange(list, task, deleted), (data.tasks || []).filter((task) => !deletedIds.current.has(task._id))));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load tasks'));
+      if (activeRead.current === read) toast.error(getErrorMessage(err, 'Could not load tasks'));
     } finally {
-      setLoading(false);
+      if (activeRead.current === read) {
+        activeRead.current = null;
+        setLoading(false);
+      }
     }
-  }, [filters]);
+  }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchTasks();
-    }, filters.search ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [fetchTasks, filters.search]);
+    fetchTasks();
+    const refreshOnFocus = () => { if (document.visibilityState === 'visible') fetchTasks(); };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    // Fallback for networks that block the live connection.
+    const timer = setInterval(() => { if (document.visibilityState === 'visible' && !socketRef.current?.connected) fetchTasks(); }, 60000);
+    return () => {
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+      clearInterval(timer);
+      activeRead.current = null;
+    };
+  }, [fetchTasks]);
 
-  // Real-time workspace synchronization
   useEffect(() => {
     if (!socket) return undefined;
-    const handleSync = () => fetchTasks();
-    socket.on('task:created', handleSync);
-    socket.on('task:updated', handleSync);
-    socket.on('task:deleted', handleSync);
+    const handleUpsert = (task) => applyChange(task);
+    const handleDelete = (task) => applyChange(task, true);
+    const refresh = () => fetchTasks();
+    socket.on('task:created', handleUpsert);
+    socket.on('task:updated', handleUpsert);
+    socket.on('task:deleted', handleDelete);
+    socket.on('connect', refresh);
     return () => {
-      socket.off('task:created', handleSync);
-      socket.off('task:updated', handleSync);
-      socket.off('task:deleted', handleSync);
+      socket.off('task:created', handleUpsert);
+      socket.off('task:updated', handleUpsert);
+      socket.off('task:deleted', handleDelete);
+      socket.off('connect', refresh);
     };
-  }, [socket, fetchTasks]);
+  }, [socket, applyChange, fetchTasks]);
+
+  const allTasks = useMemo(() => serverTasks.map((task) => pending[task._id] ? optimisticTask(task, pending[task._id], user) : task), [serverTasks, pending, user]);
+  const tasks = useMemo(() => filterTasks(allTasks, filters, user?._id, partner?._id), [allTasks, filters, user?._id, partner?._id]);
+  const summary = useMemo(() => summarizeTasks(allTasks), [allTasks]);
 
   const hasActiveFilters = useMemo(() => {
     return (
@@ -125,6 +155,7 @@ export default function Tasks() {
   };
 
   const openEditModal = (task) => {
+    if (pendingIds.current.has(task._id)) return;
     setEditingTask(task);
     setModalOpen(true);
   };
@@ -133,29 +164,38 @@ export default function Tasks() {
     setSavingTask(true);
     try {
       if (editingTask?._id) {
-        await TaskAPI.updateTask(editingTask._id, payload);
+        const data = await TaskAPI.updateTask(editingTask._id, payload);
+        applyChange(data.task);
         toast.success('Task updated');
       } else {
-        await TaskAPI.createTask(payload);
+        const data = await TaskAPI.createTask(payload);
+        applyChange(data.task);
         toast.success('Task created');
       }
       setModalOpen(false);
       setEditingTask(null);
-      await fetchTasks();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not save task'));
+      if (!err.response) fetchTasks();
     } finally {
       setSavingTask(false);
     }
   };
 
   const handleQuickUpdate = async (taskId, patch) => {
+    if (pendingIds.current.has(taskId)) return;
+    pendingIds.current.add(taskId);
+    setPending((prev) => ({ ...prev, [taskId]: patch }));
     try {
-      await TaskAPI.updateTask(taskId, patch);
+      const data = await TaskAPI.updateTask(taskId, patch);
+      applyChange(data.task);
       toast.success('Task updated');
-      await fetchTasks();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update task'));
+      if (!err.response) fetchTasks();
+    } finally {
+      pendingIds.current.delete(taskId);
+      setPending((prev) => { const next = { ...prev }; delete next[taskId]; return next; });
     }
   };
 
@@ -168,12 +208,13 @@ export default function Tasks() {
     if (!taskToDelete) return;
     setDeletingTask(true);
     try {
-      await TaskAPI.deleteTask(taskToDelete._id);
+      const data = await TaskAPI.deleteTask(taskToDelete._id);
+      applyChange({ _id: data.taskId || taskToDelete._id }, true);
       toast.success('Task deleted');
       setTaskToDelete(null);
-      await fetchTasks();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not delete task'));
+      if (!err.response) fetchTasks();
     } finally {
       setDeletingTask(false);
     }
@@ -494,6 +535,7 @@ export default function Tasks() {
             <TaskCard
               key={task._id}
               task={task}
+              busy={Boolean(pending[task._id])}
               currentUserId={user?._id}
               variant="list"
               onToggleComplete={handleToggleComplete}
@@ -526,6 +568,7 @@ export default function Tasks() {
                     <TaskCard
                       key={task._id}
                       task={task}
+                      busy={Boolean(pending[task._id])}
                       currentUserId={user?._id}
                       variant="board"
                       onToggleComplete={handleToggleComplete}

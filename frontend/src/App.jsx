@@ -7,20 +7,49 @@ import { WorkspaceProvider } from './context/WorkspaceContext';
 import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
 import { PageLoadingSkeleton } from './components/LoadingSkeleton';
 import ErrorBoundary from './components/ErrorBoundary';
-import DashboardLayout from './layouts/DashboardLayout';
+const loadDashboardLayout = () => import('./layouts/DashboardLayout');
+const DashboardLayout = lazy(loadDashboardLayout);
 
-const Login = lazy(() => import('./pages/Login'));
-const Register = lazy(() => import('./pages/Register'));
-const WorkspaceSetup = lazy(() => import('./pages/WorkspaceSetup'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Tasks = lazy(() => import('./pages/Tasks'));
-const Calendar = lazy(() => import('./pages/Calendar'));
-const Goals = lazy(() => import('./pages/Goals'));
-const Habits = lazy(() => import('./pages/Habits'));
-const OurSpace = lazy(() => import('./pages/OurSpace'));
-const Activity = lazy(() => import('./pages/Activity'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Settings = lazy(() => import('./pages/Settings'));
+const loadLogin = () => import('./pages/Login');
+const Login = lazy(loadLogin);
+const loadRegister = () => import('./pages/Register');
+const Register = lazy(loadRegister);
+const loadWorkspaceSetup = () => import('./pages/WorkspaceSetup');
+const WorkspaceSetup = lazy(loadWorkspaceSetup);
+const loadDashboard = () => import('./pages/Dashboard');
+const Dashboard = lazy(loadDashboard);
+const loadTasks = () => import('./pages/Tasks');
+const Tasks = lazy(loadTasks);
+const loadCalendar = () => import('./pages/Calendar');
+const Calendar = lazy(loadCalendar);
+const loadGoals = () => import('./pages/Goals');
+const Goals = lazy(loadGoals);
+const loadHabits = () => import('./pages/Habits');
+const Habits = lazy(loadHabits);
+const loadOurSpace = () => import('./pages/OurSpace');
+const OurSpace = lazy(loadOurSpace);
+const loadActivity = () => import('./pages/Activity');
+const Activity = lazy(loadActivity);
+const loadProfile = () => import('./pages/Profile');
+const Profile = lazy(loadProfile);
+const loadSettings = () => import('./pages/Settings');
+const Settings = lazy(loadSettings);
+
+// Start only the likely route chunk while the session request is in flight.
+if (typeof window !== 'undefined') {
+  const route = window.location.pathname;
+  const preload = {
+    '/': loadDashboard, '/dashboard': loadDashboard, '/tasks': loadTasks,
+    '/calendar': loadCalendar, '/goals': loadGoals, '/habits': loadHabits,
+    '/our-space': loadOurSpace, '/activity': loadActivity, '/profile': loadProfile,
+    '/settings': loadSettings, '/login': loadLogin, '/register': loadRegister,
+    '/workspace-setup': loadWorkspaceSetup,
+  };
+  (preload[route] || loadDashboard)().catch(() => {});
+  if (!['/login', '/register', '/workspace-setup'].includes(route)) {
+    loadDashboardLayout().catch(() => {});
+  }
+}
 
 export default function App() {
   return (

@@ -37,7 +37,7 @@ export const createNotification = async ({
     if (dedupeKey) payload.dedupeKey = dedupeKey;
 
     const notification = await Notification.create(payload);
-    const populated = await Notification.findById(notification._id).populate(
+    const populated = await notification.populate(
       'actor',
       'name email avatar'
     );

@@ -24,6 +24,7 @@ const PRIORITY_STYLES = {
 export default function TaskCard({
   task,
   currentUserId,
+  busy = false,
   variant = 'list',
   onToggleComplete,
   onQuickUpdate,
@@ -55,7 +56,7 @@ export default function TaskCard({
         {/* Complete toggle */}
         <button
           type="button"
-          disabled={!canComplete}
+          disabled={busy || !canComplete}
           onClick={() => onToggleComplete(task)}
           title={
             canComplete
@@ -106,6 +107,7 @@ export default function TaskCard({
               <button
                 type="button"
                 onClick={() => onEdit(task)}
+                disabled={busy}
                 aria-label="Edit task"
                 className="rounded-lg p-1.5 text-muted hover:bg-linen hover:text-ink transition-colors"
               >
@@ -114,6 +116,7 @@ export default function TaskCard({
               <button
                 type="button"
                 onClick={() => onDeleteRequest(task)}
+                disabled={busy}
                 aria-label="Delete task"
                 className="rounded-lg p-1.5 text-muted hover:bg-blush-light hover:text-blush-dark transition-colors"
               >
@@ -131,6 +134,7 @@ export default function TaskCard({
             {/* Inline priority selector */}
             <select
               aria-label="Change priority"
+              disabled={busy}
               value={task.priority}
               onChange={(e) =>
                 onQuickUpdate(task._id, { priority: e.target.value })
@@ -150,7 +154,7 @@ export default function TaskCard({
             <select
               aria-label="Change status"
               value={task.status}
-              disabled={isCompleted && !canComplete}
+              disabled={busy || (isCompleted && !canComplete)}
               title={
                 !canComplete
                   ? `Only ${assigneeLabel} can mark this task as completed`

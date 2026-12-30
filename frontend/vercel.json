@@ -5,6 +5,10 @@
       "destination": "https://ustogether-r1ln.onrender.com/api/:path*"
     },
     {
+      "source": "/socket.io/:path*",
+      "destination": "https://ustogether-r1ln.onrender.com/socket.io/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

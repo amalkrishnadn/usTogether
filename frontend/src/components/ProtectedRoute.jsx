@@ -1,13 +1,34 @@
+import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageLoadingSkeleton } from './LoadingSkeleton';
 
+function SessionLoading({ failed, retry }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!slow && !failed) return <PageLoadingSkeleton />;
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-linen p-6">
+      <div className="card-base p-8 max-w-sm text-center" role="status">
+        <h2 className="font-serif text-2xl text-ink">{failed ? 'Could not connect' : 'Connecting to UsTogether'}</h2>
+        <p className="text-sm text-muted mt-3">
+          {failed ? 'Your workspace is safe. Check your connection and try again.' : 'The server may be waking up. This can take a little longer after inactivity.'}
+        </p>
+        {failed && <button className="btn-primary mt-5" onClick={retry}>Try again</button>}
+      </div>
+    </div>
+  );
+}
+
 export function ProtectedRoute({ requireWorkspace = true }) {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionError, retrySession } = useAuth();
   const location = useLocation();
 
-  if (loading) {
-    return <PageLoadingSkeleton />;
+  if (loading || (sessionError && !user)) {
+    return <SessionLoading failed={sessionError && !loading} retry={retrySession} />;
   }
 
   if (!user) {
@@ -26,10 +47,10 @@ export function ProtectedRoute({ requireWorkspace = true }) {
 }
 
 export function PublicOnlyRoute() {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionError, retrySession } = useAuth();
 
-  if (loading) {
-    return <PageLoadingSkeleton />;
+  if (loading || (sessionError && !user)) {
+    return <SessionLoading failed={sessionError && !loading} retry={retrySession} />;
   }
 
   if (user) {

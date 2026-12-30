@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
@@ -46,6 +46,9 @@ export default function Dashboard() {
 
   const [quickTaskOpen, setQuickTaskOpen] = useState(false);
   const [savingTask, setSavingTask] = useState(false);
+  const [pendingTasks, setPendingTasks] = useState({});
+  const pendingIds = useRef(new Set());
+  const refreshTimer = useRef(null);
 
   const [copiedType, setCopiedType] = useState('');
   const [regenerating, setRegenerating] = useState(false);
@@ -63,13 +66,19 @@ export default function Dashboard() {
     }
   }, [todayKey]);
 
+  const scheduleRefresh = useCallback(() => {
+    clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(fetchDashboard, 200);
+  }, [fetchDashboard]);
+
   useEffect(() => {
     fetchDashboard();
+    return () => clearTimeout(refreshTimer.current);
   }, [fetchDashboard]);
 
   useEffect(() => {
     if (!socket) return undefined;
-    const sync = () => fetchDashboard();
+    const sync = () => scheduleRefresh();
     const events = [
       'task:created',
       'task:updated',
@@ -88,7 +97,7 @@ export default function Dashboard() {
     return () => {
       events.forEach((ev) => socket.off(ev, sync));
     };
-  }, [socket, fetchDashboard]);
+  }, [socket, scheduleRefresh]);
 
   const greetingNames = partner
     ? `${user?.name?.split(' ')[0]} & ${partner.name.split(' ')[0]}`
@@ -129,7 +138,7 @@ export default function Dashboard() {
       await TaskAPI.createTask(payload);
       toast.success('Task added');
       setQuickTaskOpen(false);
-      await fetchDashboard();
+      scheduleRefresh();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not create task'));
     } finally {
@@ -138,13 +147,29 @@ export default function Dashboard() {
   };
 
   const handleToggleTask = async (task) => {
+    if (pendingIds.current.has(task._id)) return;
+    const status = task.status === 'Completed' ? 'Pending' : 'Completed';
+    pendingIds.current.add(task._id);
+    setPendingTasks((prev) => ({ ...prev, [task._id]: status }));
     try {
-      await TaskAPI.updateTask(task._id, {
-        status: task.status === 'Completed' ? 'Pending' : 'Completed',
+      const result = await TaskAPI.updateTask(task._id, { status });
+      const updated = result.task;
+      // Apply the authoritative response to visible previews immediately.
+      setData((prev) => {
+        if (!prev || !updated) return prev;
+        const next = { ...prev };
+        for (const key of ['todayOverview', 'myTasksPreview', 'partnerTasksPreview', 'sharedTasksPreview']) {
+          next[key] = (prev[key] || []).map((item) => item._id === updated._id ? updated : item);
+        }
+        return next;
       });
-      await fetchDashboard();
+      scheduleRefresh();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update task'));
+      if (!err.response) scheduleRefresh();
+    } finally {
+      pendingIds.current.delete(task._id);
+      setPendingTasks((prev) => { const next = { ...prev }; delete next[task._id]; return next; });
     }
   };
 
@@ -157,7 +182,7 @@ export default function Dashboard() {
         await HabitAPI.checkIn(habit._id, todayKey);
         toast.success('Habit checked in!');
       }
-      await fetchDashboard();
+      scheduleRefresh();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update habit'));
     }
@@ -439,7 +464,7 @@ export default function Dashboard() {
               ) : (
                 <div className="mt-4 space-y-2.5">
                   {activeTaskList.map((task) => {
-                    const completed = task.status === 'Completed';
+                    const completed = (pendingTasks[task._id] || task.status) === 'Completed';
                     const overdue = isTaskOverdue(task);
                     const assignees = task.assignedTo || [];
                     const canComplete =
@@ -455,7 +480,7 @@ export default function Dashboard() {
                         <div className="flex items-center gap-3 min-w-0">
                           <button
                             type="button"
-                            disabled={!canComplete}
+                            disabled={!canComplete || Boolean(pendingTasks[task._id])}
                             onClick={() => handleToggleTask(task)}
                             title={
                               canComplete

@@ -7,16 +7,23 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initialWorkspace, setInitialWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState(false);
 
   const refreshUser = useCallback(async () => {
+    setSessionError(false);
     try {
       const data = await AuthAPI.getMe();
+      if (!data?.success || !data.user) throw new Error('Invalid session response');
       setUser(data.user || null);
       setInitialWorkspace(data.workspace || null);
       return data;
-    } catch {
-      setUser(null);
-      setInitialWorkspace(null);
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        setUser(null);
+        setInitialWorkspace(null);
+      } else {
+        setSessionError(true);
+      }
       return null;
     } finally {
       setLoading(false);
@@ -26,6 +33,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refreshUser();
   }, [refreshUser]);
+
+  const retrySession = () => { setLoading(true); return refreshUser(); };
 
   const login = async (credentials) => {
     const data = await AuthAPI.login(credentials);
@@ -57,6 +66,8 @@ export function AuthProvider({ children }) {
         user,
         initialWorkspace,
         loading,
+        sessionError,
+        retrySession,
         login,
         register,
         logout,

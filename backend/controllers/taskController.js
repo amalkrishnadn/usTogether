@@ -153,9 +153,11 @@ export const getTasks = async (req, res, next) => {
       filter.$or = [{ title: regex }, { description: regex }];
     }
 
-    let tasks = await Task.find(filter)
-      .populate(POPULATE_FIELDS)
-      .sort({ createdAt: -1 });
+    const unfiltered = Object.keys(filter).length === 1;
+    const [tasks, summaryRows] = await Promise.all([
+      Task.find(filter).populate(POPULATE_FIELDS).sort({ createdAt: -1 }).lean(),
+      unfiltered ? Promise.resolve(null) : Task.find({ workspaceId: req.workspaceId }, 'status dueDate').lean(),
+    ]);
 
     // Always place incomplete tasks above completed tasks; newest tasks at top by default
     const priorityRank = { High: 3, Medium: 2, Low: 1 };
@@ -194,10 +196,7 @@ export const getTasks = async (req, res, next) => {
     });
 
     // Workspace-wide summary counts
-    const allWorkspaceTasks = await Task.find(
-      { workspaceId: req.workspaceId },
-      'status dueDate'
-    ).lean();
+    const allWorkspaceTasks = summaryRows || tasks;
 
     const summary = allWorkspaceTasks.reduce(
       (acc, item) => {
@@ -278,11 +277,11 @@ export const createTask = async (req, res, next) => {
       completedBy: isCompleted ? req.user._id : null,
     });
 
-    const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
+    const populated = await Task.populate(task.toObject(), POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:created', populated);
 
     const actorFirst = req.user.name.split(' ')[0];
-    await createActivity({
+    const activity = createActivity({
       workspaceId: req.workspaceId,
       actor: req.user._id,
       action: 'created',
@@ -295,8 +294,7 @@ export const createTask = async (req, res, next) => {
     const partnerRecipients = assigneeCheck.assignees.filter(
       (id) => id.toString() !== req.user._id.toString()
     );
-    for (const recipientId of partnerRecipients) {
-      await createNotification({
+    const notifications = partnerRecipients.map((recipientId) => createNotification({
         workspaceId: req.workspaceId,
         recipient: recipientId,
         actor: req.user._id,
@@ -306,8 +304,8 @@ export const createTask = async (req, res, next) => {
         entityType: 'task',
         entityId: task._id,
         link: '/tasks',
-      });
-    }
+      }));
+    await Promise.all([activity, ...notifications]);
 
     return res.status(201).json({
       success: true,
@@ -393,14 +391,14 @@ export const updateTask = async (req, res, next) => {
 
     await task.save();
 
-    const populated = await Task.findById(task._id).populate(POPULATE_FIELDS);
+    const populated = await Task.populate(task.toObject(), POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:updated', populated);
 
     const actorFirst = req.user.name.split(' ')[0];
     const becameCompleted = prevStatus !== 'Completed' && task.status === 'Completed';
     const becameReopened = prevStatus === 'Completed' && task.status !== 'Completed';
 
-    await createActivity({
+    const activity = createActivity({
       workspaceId: req.workspaceId,
       actor: req.user._id,
       action: becameCompleted ? 'completed' : becameReopened ? 'reopened' : 'updated',
@@ -418,8 +416,9 @@ export const updateTask = async (req, res, next) => {
       (id) => !id.equals(req.user._id)
     );
 
+    const notifications = [];
     if (becameCompleted && partnerId) {
-      await createNotification({
+      notifications.push(createNotification({
         workspaceId: req.workspaceId,
         recipient: partnerId,
         actor: req.user._id,
@@ -429,12 +428,12 @@ export const updateTask = async (req, res, next) => {
         entityType: 'task',
         entityId: task._id,
         link: '/tasks',
-      });
+      }));
     } else if (assignedTo !== undefined) {
       for (const id of task.assignedTo) {
         const idStr = id.toString();
         if (idStr !== req.user._id.toString() && !prevAssignees.has(idStr)) {
-          await createNotification({
+          notifications.push(createNotification({
             workspaceId: req.workspaceId,
             recipient: idStr,
             actor: req.user._id,
@@ -444,11 +443,12 @@ export const updateTask = async (req, res, next) => {
             entityType: 'task',
             entityId: task._id,
             link: '/tasks',
-          });
+          }));
         }
       }
     }
 
+    await Promise.all([activity, ...notifications]);
     return res.status(200).json({
       success: true,
       message: 'Task updated.',

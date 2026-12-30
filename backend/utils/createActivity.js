@@ -26,7 +26,7 @@ export const createActivity = async ({
       message,
     });
 
-    const populated = await Activity.findById(activity._id).populate(
+    const populated = await activity.populate(
       'actor',
       'name email avatar'
     );
