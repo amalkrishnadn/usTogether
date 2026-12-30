@@ -1,4 +1,5 @@
 import { Heart } from 'lucide-react';
+import { newYearSeason } from '../utils/newYearSeason';
 
 export default function BrandMark({ size = 'md', showWordmark = true }) {
   const sizes = {
@@ -18,6 +19,7 @@ export default function BrandMark({ size = 'md', showWordmark = true }) {
           fill="#D9A8AE"
           fillOpacity={0.35}
         />
+        {newYearSeason() && <span className="new-year-brand-spark" aria-hidden="true">✦</span>}
       </div>
       {showWordmark && (
         <div className="flex flex-col">

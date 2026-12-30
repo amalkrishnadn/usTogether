@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import Header from '../components/Header';
+import NewYearWelcome from '../components/NewYearWelcome';
 
 const ROUTE_TITLES = {
   '/dashboard': 'Dashboard',
@@ -44,7 +45,8 @@ export default function DashboardLayout() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl">
+          <div className="mx-auto max-w-6xl space-y-5">
+            <NewYearWelcome compact={location.pathname !== '/dashboard'} />
             <Outlet />
           </div>
         </main>

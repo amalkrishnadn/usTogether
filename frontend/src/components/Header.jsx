@@ -5,6 +5,7 @@ import Avatar from './Avatar';
 import NotificationBell from './NotificationBell';
 import { useAuth } from '../hooks/useAuth';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { newYearSeason } from '../utils/newYearSeason';
 
 export default function Header({ onOpenMobileMenu, title }) {
   const { user, logout } = useAuth();
@@ -22,7 +23,7 @@ export default function Header({ onOpenMobileMenu, title }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-sand bg-linen/90 backdrop-blur-md">
+    <header className={`sticky top-0 z-30 border-b border-sand bg-linen/90 backdrop-blur-md ${newYearSeason() ? 'new-year-header' : ''}`}>
       <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 min-w-0">
           <button

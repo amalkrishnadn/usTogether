@@ -1,5 +1,6 @@
 import { Heart } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
+import NewYearWelcome from '../components/NewYearWelcome';
 
 export default function AuthLayout({ title, subtitle, children }) {
   return (
@@ -34,14 +35,17 @@ export default function AuthLayout({ title, subtitle, children }) {
           <BrandMark size="md" />
         </div>
 
-        <div className="w-full max-w-md card-base p-7 sm:p-9 shadow-card">
-          <div className="mb-7">
-            <h2 className="font-serif text-3xl text-ink">{title}</h2>
-            {subtitle && (
-              <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>
-            )}
+        <div className="w-full max-w-md space-y-4">
+          <NewYearWelcome compact />
+          <div className="card-base p-7 sm:p-9 shadow-card">
+            <div className="mb-7">
+              <h2 className="font-serif text-3xl text-ink">{title}</h2>
+              {subtitle && (
+                <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>
+              )}
+            </div>
+            {children}
           </div>
-          {children}
         </div>
       </div>
     </div>
