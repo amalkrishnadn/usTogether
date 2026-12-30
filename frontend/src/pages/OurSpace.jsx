@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Circle,
@@ -36,7 +37,10 @@ const SPACE_TABS = [
 
 export default function OurSpace() {
   const { socket } = useWorkspace();
-  const [activeTab, setActiveTab] = useState('notes');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab = SPACE_TABS.some(tab => tab.key === requestedTab) ? requestedTab : 'notes';
+  const setActiveTab = (tab) => setSearchParams({ tab }, { replace: true });
 
   const [notes, setNotes] = useState([]);
   const [bucketItems, setBucketItems] = useState([]);

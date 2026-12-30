@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
   CalendarDays,
@@ -27,7 +27,8 @@ const ICON_MAP = {
 
 export default function Sidebar({ onNavigate }) {
   const { user } = useAuth();
-  const { workspace, partner } = useWorkspace();
+  const { workspace, partner, unreadBySection = {} } = useWorkspace();
+  const location = useLocation();
 
   return (
     <aside className="flex h-full w-64 flex-col border-r border-sand bg-surface px-4 py-6">
@@ -78,6 +79,8 @@ export default function Sidebar({ onNavigate }) {
       <nav className="mt-6 flex-1 space-y-1">
         {NAV_ITEMS.map((item) => {
           const Icon = ICON_MAP[item.icon] || LayoutDashboard;
+          const count = unreadBySection[item.path] || 0;
+          const habitActive = item.path === '/goals' && location.pathname === '/habits';
           return (
             <NavLink
               key={item.path}
@@ -85,7 +88,7 @@ export default function Sidebar({ onNavigate }) {
               onClick={onNavigate}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${
-                  isActive
+                  (isActive || habitActive)
                     ? 'bg-taupe-light text-ink shadow-soft'
                     : 'text-muted hover:bg-linen hover:text-ink'
                 }`
@@ -95,11 +98,16 @@ export default function Sidebar({ onNavigate }) {
                 <>
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      isActive ? 'text-taupe-dark' : 'text-muted'
+                      (isActive || habitActive) ? 'text-taupe-dark' : 'text-muted'
                     }`}
                     strokeWidth={1.85}
                   />
-                  <span>{item.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {count > 0 && (
+                    <span className="ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#955864] px-1.5 text-[10px] font-bold text-white" aria-label={`${count} unread ${item.label} notifications`}>
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
                 </>
               )}
             </NavLink>

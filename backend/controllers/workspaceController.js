@@ -143,7 +143,7 @@ export const joinWorkspace = async (req, res, next) => {
     });
 
     await createActivity({
-      workspaceId: updatedWorkspace._id,
+      workspaceId: updatedWorkspace._id, members: updatedWorkspace.members,
       actor: req.user._id,
       action: 'joined',
       entityType: 'workspace',
@@ -197,7 +197,13 @@ export const updateWorkspace = async (req, res, next) => {
       req.workspace.anniversaryDate = anniversaryDate || null;
     }
 
+    const changed = req.workspace.isModified();
     await req.workspace.save();
+    if (changed) await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'updated',
+      entityType: 'workspace', entityId: req.workspaceId, entityTitle: req.workspace.name,
+      message: `${req.user.name.split(' ')[0]} updated shared workspace details.`,
+    });
 
     const populated = await Workspace.findById(req.workspaceId).populate(
       'members',

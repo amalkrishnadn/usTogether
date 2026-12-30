@@ -1,5 +1,7 @@
 import Activity from '../models/activityModel.js';
 import { getIO } from '../sockets/socket.js';
+import { createNotification } from './createNotification.js';
+import { notificationDetails } from './notificationSections.js';
 
 /**
  * Persists an activity entry in MongoDB and broadcasts it to the workspace room.
@@ -7,6 +9,7 @@ import { getIO } from '../sockets/socket.js';
 export const createActivity = async ({
   workspaceId,
   actor,
+  members = [],
   action,
   entityType,
   entityId = null,
@@ -16,7 +19,7 @@ export const createActivity = async ({
   try {
     if (!workspaceId || !actor || !message) return null;
 
-    const activity = await Activity.create({
+    const activity = new Activity({
       workspaceId,
       actor,
       action,
@@ -26,10 +29,18 @@ export const createActivity = async ({
       message,
     });
 
-    const populated = await activity.populate(
-      'actor',
-      'name email avatar'
-    );
+    const actorId = String(actor?._id || actor);
+    // All members come from the authenticated workspace (not the request body).
+    // The actor already sees their own action; only the other member is notified.
+    const recipients = [...new Set(members.map(member => String(member?._id || member)))].filter(id => id && id !== actorId);
+    const { title, link } = notificationDetails(entityType, action);
+    const [populated] = await Promise.all([
+      activity.save().then(saved => saved.populate('actor', 'name email avatar')),
+      ...recipients.map(recipient => createNotification({
+        workspaceId, recipient, actor, type: 'workspace_activity', title, message,
+        entityType, entityId, link, dedupeKey: `activity:${activity._id}:${recipient}`,
+      })),
+    ]);
 
     const io = getIO();
     if (io && populated) {

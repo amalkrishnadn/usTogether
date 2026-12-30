@@ -110,7 +110,7 @@ export const createEvent = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'event:created', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'event',
@@ -206,7 +206,7 @@ export const updateEvent = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'event:updated', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'updated',
       entityType: 'event',
@@ -245,7 +245,7 @@ export const deleteEvent = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'event:deleted', { _id: event._id });
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'deleted',
       entityType: 'event',

@@ -55,7 +55,7 @@ export const createBucketItem = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'bucket:created', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'bucket',
@@ -112,17 +112,12 @@ export const updateBucketItem = async (req, res, next) => {
     );
     emitWorkspaceEvent(req.workspaceId, 'bucket:updated', populated);
 
-    if (!wasCompleted && item.completed) {
-      await createActivity({
-        workspaceId: req.workspaceId,
-        actor: req.user._id,
-        action: 'completed',
-        entityType: 'bucket',
-        entityId: item._id,
-        entityTitle: item.title,
-        message: `${req.user.name.split(' ')[0]} checked off "${item.title}" on the bucket list.`,
-      });
-    }
+    const action = !wasCompleted && item.completed ? 'completed' : wasCompleted && !item.completed ? 'reopened' : 'updated';
+    await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action,
+      entityType: 'bucket', entityId: item._id, entityTitle: item.title,
+      message: `${req.user.name.split(' ')[0]} ${action === 'completed' ? 'checked off' : action === 'reopened' ? 'reopened' : 'edited'} "${item.title}" on the bucket list.`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -152,6 +147,11 @@ export const deleteBucketItem = async (req, res, next) => {
     }
 
     emitWorkspaceEvent(req.workspaceId, 'bucket:deleted', { _id: item._id });
+    await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'deleted',
+      entityType: 'bucket', entityId: item._id, entityTitle: item.title,
+      message: `${req.user.name.split(' ')[0]} removed "${item.title}" from the bucket list.`,
+    });
 
     return res.status(200).json({
       success: true,

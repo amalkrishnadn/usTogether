@@ -86,10 +86,11 @@ export const syncUpcomingReminders = async (workspaceId, userId) => {
       }).lean(),
     ]);
 
+    const reminders = [];
     for (const task of dueTasks) {
       const dueKey = new Date(task.dueDate).toISOString().slice(0, 10);
       const whenLabel = dueKey === todayKey ? 'today' : 'tomorrow';
-      await createNotification({
+      reminders.push({
         workspaceId,
         recipient: userId,
         type: 'task_deadline',
@@ -103,7 +104,7 @@ export const syncUpcomingReminders = async (workspaceId, userId) => {
     }
 
     for (const event of upcomingEvents) {
-      await createNotification({
+      reminders.push({
         workspaceId,
         recipient: userId,
         type: 'event_reminder',
@@ -115,6 +116,11 @@ export const syncUpcomingReminders = async (workspaceId, userId) => {
         dedupeKey: `event_reminder:${event._id}:${userId}:${todayKey}`,
       });
     }
+    if (!reminders.length) return;
+    const existing = await Notification.find({ workspaceId, recipient: userId, dedupeKey: { $in: reminders.map(r => r.dedupeKey) } }, 'dedupeKey').lean();
+    const keys = new Set(existing.map(n => n.dedupeKey));
+    // Dedupe key's existing unique index still handles concurrent GET requests.
+    await Promise.all(reminders.filter(r => !keys.has(r.dedupeKey)).map(createNotification));
   } catch (error) {
     console.error('Reminder sync error:', error.message);
   }

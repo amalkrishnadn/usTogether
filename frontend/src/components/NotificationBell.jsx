@@ -4,6 +4,7 @@ import { Bell, BellRing, CheckCheck, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { formatRelativeTime } from '../utils/dateUtils';
+import { notificationDestination } from '../utils/notificationUtils';
 
 export default function NotificationBell() {
   const {
@@ -12,6 +13,7 @@ export default function NotificationBell() {
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
+    refreshNotifications,
   } = useWorkspace();
   const navigate = useNavigate();
 
@@ -43,26 +45,27 @@ export default function NotificationBell() {
   };
 
   const handleNotificationClick = async (item) => {
-    if (!item.isRead) {
-      await markNotificationRead(item._id);
-    }
-    setOpen(false);
-    navigate(item.link || '/dashboard');
+    try {
+      if (!item.isRead) await markNotificationRead(item._id);
+      setOpen(false);
+      navigate(notificationDestination(item));
+    } catch { toast.error('Could not mark notification as read. Try again.'); }
   };
 
   return (
     <div className="relative" ref={containerRef}>
       <button
         type="button"
-        onClick={() => setOpen((p) => !p)}
+        onClick={() => { if (!open) refreshNotifications(); setOpen(p => !p); }}
+        aria-expanded={open}
         title="Notifications"
-        aria-label="Notifications"
+        aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
         className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-sand bg-surface text-muted hover:text-ink hover:border-taupe/50 transition-colors"
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blush-dark px-1 text-[10px] font-semibold text-white shadow-soft">
-            {unreadCount > 9 ? '9+' : unreadCount}
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#955864] px-1 text-[10px] font-semibold text-white shadow-soft">
+            {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>
@@ -73,13 +76,13 @@ export default function NotificationBell() {
             <div>
               <h3 className="font-serif text-lg text-ink">Notifications</h3>
               <p className="text-[11px] text-muted">
-                {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up'}
+                {unreadCount > 0 ? `${unreadCount} unread${unreadCount > 50 ? ' · showing 50 at a time' : ''}` : 'All caught up'}
               </p>
             </div>
             {unreadCount > 0 && (
               <button
                 type="button"
-                onClick={markAllNotificationsRead}
+                onClick={() => markAllNotificationsRead().catch(() => toast.error('Could not mark all notifications as read.'))}
                 className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-taupe-dark hover:bg-surface"
               >
                 <CheckCheck className="h-3.5 w-3.5" />
@@ -105,8 +108,7 @@ export default function NotificationBell() {
           <div className="max-h-80 overflow-y-auto divide-y divide-sand/70">
             {notifications.length === 0 ? (
               <div className="px-4 py-10 text-center text-xs text-muted">
-                No notifications yet. Task assignments, completions, deadlines,
-                and event reminders will appear here.
+                No notifications yet. Your partner’s task, calendar, goal, habit and shared-space updates, plus reminders, will appear here.
               </div>
             ) : (
               notifications.map((item) => (
@@ -139,7 +141,7 @@ export default function NotificationBell() {
 
                   <button
                     type="button"
-                    onClick={() => deleteNotification(item._id)}
+                    onClick={() => deleteNotification(item._id).catch(() => toast.error('Could not dismiss notification.'))}
                     aria-label="Dismiss notification"
                     className="rounded-lg p-1 text-muted hover:bg-surface hover:text-blush-dark"
                   >

@@ -1,5 +1,9 @@
 import Notification from '../models/notificationModel.js';
 import { syncUpcomingReminders } from '../utils/createNotification.js';
+import { summarizeUnread } from '../utils/notificationSections.js';
+import { getIO } from '../sockets/socket.js';
+
+const notifyChanged = (userId) => getIO()?.to(`user:${userId}`).emit('notification:changed');
 
 // @desc    Get notifications for the authenticated user in their workspace
 // @route   GET /api/notifications
@@ -13,18 +17,20 @@ export const getNotifications = async (req, res, next) => {
       recipient: req.user._id,
     };
 
-    const [notifications, unreadCount] = await Promise.all([
-      Notification.find(filter)
-        .populate('actor', 'name email avatar')
-        .sort({ createdAt: -1 })
-        .limit(50),
-      Notification.countDocuments({ ...filter, isRead: false }),
+    // One aggregation keeps the visible list and all unread section counts
+    // consistent, including when there are more than 50 unread notifications.
+    const [result] = await Notification.aggregate([
+      { $match: filter },
+      { $facet: {
+        items: [{ $sort: { isRead: 1, createdAt: -1, _id: -1 } }, { $limit: 50 }],
+        counts: [{ $match: { isRead: false } }, { $group: { _id: { entityType: '$entityType', link: '$link' }, count: { $sum: 1 } } }],
+      } },
     ]);
-
+    const notifications = await Notification.populate(result?.items || [], { path: 'actor', select: 'name email avatar' });
     return res.status(200).json({
       success: true,
       notifications,
-      unreadCount,
+      ...summarizeUnread(result?.counts),
     });
   } catch (error) {
     next(error);
@@ -53,6 +59,7 @@ export const markNotificationRead = async (req, res, next) => {
       });
     }
 
+    notifyChanged(req.user._id);
     return res.status(200).json({
       success: true,
       notification,
@@ -76,6 +83,7 @@ export const markAllNotificationsRead = async (req, res, next) => {
       { $set: { isRead: true } }
     );
 
+    notifyChanged(req.user._id);
     return res.status(200).json({
       success: true,
       message: 'All notifications marked as read.',
@@ -103,6 +111,7 @@ export const deleteNotification = async (req, res, next) => {
       });
     }
 
+    notifyChanged(req.user._id);
     return res.status(200).json({
       success: true,
       notificationId: deleted._id,

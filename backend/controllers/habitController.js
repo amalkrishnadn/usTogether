@@ -236,7 +236,7 @@ export const createHabit = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'habit:created', enriched);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'habit',
@@ -320,6 +320,11 @@ export const updateHabit = async (req, res, next) => {
     );
 
     emitWorkspaceEvent(req.workspaceId, 'habit:updated', enriched);
+    await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'updated',
+      entityType: 'habit', entityId: habit._id, entityTitle: habit.title,
+      message: `${req.user.name.split(' ')[0]} edited habit "${habit.title}".`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -356,7 +361,7 @@ export const deleteHabit = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'habit:deleted', { _id: habit._id });
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'deleted',
       entityType: 'habit',
@@ -445,7 +450,7 @@ export const checkInHabit = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'habit:updated', enriched);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'checked_in',
       entityType: 'habit',
@@ -485,7 +490,7 @@ export const undoCheckInHabit = async (req, res, next) => {
       ? req.query.dateKey
       : getTodayDateKey();
 
-    await HabitLog.findOneAndDelete({
+    const removed = await HabitLog.findOneAndDelete({
       habitId: habit._id,
       userId: req.user._id,
       dateKey,
@@ -498,6 +503,11 @@ export const undoCheckInHabit = async (req, res, next) => {
 
     const enriched = enrichHabit(habit, logs, req.user._id, dateKey);
     emitWorkspaceEvent(req.workspaceId, 'habit:updated', enriched);
+    if (removed) await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'reopened',
+      entityType: 'habit', entityId: habit._id, entityTitle: habit.title,
+      message: `${req.user.name.split(' ')[0]} removed a check-in for "${habit.title}".`,
+    });
 
     return res.status(200).json({
       success: true,

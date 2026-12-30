@@ -48,7 +48,7 @@ export const createNote = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'note:created', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'note',
@@ -98,7 +98,7 @@ export const updateNote = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'note:updated', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'updated',
       entityType: 'note',
@@ -137,7 +137,7 @@ export const deleteNote = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'note:deleted', { _id: note._id });
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'deleted',
       entityType: 'note',

@@ -48,7 +48,7 @@ export const createWishlistItem = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'wishlist:created', populated);
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'wishlist',
@@ -86,6 +86,7 @@ export const updateWishlistItem = async (req, res, next) => {
       });
     }
 
+    const wasAcquired = item.acquired;
     const { title, description, link, kind, estimatedPrice, acquired } =
       req.body;
 
@@ -103,6 +104,12 @@ export const updateWishlistItem = async (req, res, next) => {
       POPULATE_FIELDS
     );
     emitWorkspaceEvent(req.workspaceId, 'wishlist:updated', populated);
+    const action = !wasAcquired && item.acquired ? 'completed' : wasAcquired && !item.acquired ? 'reopened' : 'updated';
+    await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action,
+      entityType: 'wishlist', entityId: item._id, entityTitle: item.title,
+      message: `${req.user.name.split(' ')[0]} ${action === 'completed' ? 'acquired' : action === 'reopened' ? 'marked pending' : 'edited'} "${item.title}" on the wishlist.`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -132,6 +139,11 @@ export const deleteWishlistItem = async (req, res, next) => {
     }
 
     emitWorkspaceEvent(req.workspaceId, 'wishlist:deleted', { _id: item._id });
+    await createActivity({
+      workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'deleted',
+      entityType: 'wishlist', entityId: item._id, entityTitle: item.title,
+      message: `${req.user.name.split(' ')[0]} removed "${item.title}" from the wishlist.`,
+    });
 
     return res.status(200).json({
       success: true,

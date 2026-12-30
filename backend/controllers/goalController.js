@@ -1,7 +1,6 @@
 import Goal from '../models/goalModel.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
 import { createActivity } from '../utils/createActivity.js';
-import { createNotification } from '../utils/createNotification.js';
 import {
   emitWorkspaceEvent,
   validateWorkspaceMembers,
@@ -122,7 +121,7 @@ export const createGoal = async (req, res, next) => {
 
     const actorFirst = req.user.name.split(' ')[0];
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'created',
       entityType: 'goal',
@@ -130,23 +129,6 @@ export const createGoal = async (req, res, next) => {
       entityTitle: goal.title,
       message: `${actorFirst} added goal "${goal.title}".`,
     });
-
-    const partnerId = req.workspace.members.find(
-      (id) => !id.equals(req.user._id)
-    );
-    if (partnerId && goal.type === 'Shared') {
-      await createNotification({
-        workspaceId: req.workspaceId,
-        recipient: partnerId,
-        actor: req.user._id,
-        type: 'goal_updated',
-        title: 'New shared goal',
-        message: `${actorFirst} added a shared goal: "${goal.title}".`,
-        entityType: 'goal',
-        entityId: goal._id,
-        link: '/goals',
-      });
-    }
 
     return res.status(201).json({
       success: true,
@@ -177,6 +159,7 @@ export const updateGoal = async (req, res, next) => {
       });
     }
 
+    const previousStatus = goal.status;
     const { title, description, type, assignedTo, targetDate, progress, status } =
       req.body;
 
@@ -230,31 +213,14 @@ export const updateGoal = async (req, res, next) => {
 
     const actorFirst = req.user.name.split(' ')[0];
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
-      action: goal.status === 'Completed' ? 'completed' : 'updated',
+      action: previousStatus !== 'Completed' && goal.status === 'Completed' ? 'completed' : previousStatus === 'Completed' && goal.status !== 'Completed' ? 'reopened' : 'updated',
       entityType: 'goal',
       entityId: goal._id,
       entityTitle: goal.title,
       message: `${actorFirst} updated goal "${goal.title}" (${goal.progress}%).`,
     });
-
-    const partnerId = req.workspace.members.find(
-      (id) => !id.equals(req.user._id)
-    );
-    if (partnerId) {
-      await createNotification({
-        workspaceId: req.workspaceId,
-        recipient: partnerId,
-        actor: req.user._id,
-        type: 'goal_updated',
-        title: 'Goal updated',
-        message: `${actorFirst} updated "${goal.title}" to ${goal.progress}%.`,
-        entityType: 'goal',
-        entityId: goal._id,
-        link: '/goals',
-      });
-    }
 
     return res.status(200).json({
       success: true,
@@ -286,7 +252,7 @@ export const deleteGoal = async (req, res, next) => {
     emitWorkspaceEvent(req.workspaceId, 'goal:deleted', { _id: goal._id });
 
     await createActivity({
-      workspaceId: req.workspaceId,
+      workspaceId: req.workspaceId, members: req.workspace.members,
       actor: req.user._id,
       action: 'deleted',
       entityType: 'goal',

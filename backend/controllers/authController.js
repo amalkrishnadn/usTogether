@@ -126,7 +126,7 @@ export const registerUser = async (req, res, next) => {
       workspace = formatWorkspace(joinedWorkspace);
 
       await createActivity({
-        workspaceId: joinedWorkspace._id,
+        workspaceId: joinedWorkspace._id, members: joinedWorkspace.members,
         actor: user._id,
         action: 'joined',
         entityType: 'workspace',

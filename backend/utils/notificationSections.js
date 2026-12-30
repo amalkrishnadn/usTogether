@@ -1,0 +1,35 @@
+const LABELS = {
+  task: 'Task', event: 'Calendar event', goal: 'Goal', habit: 'Habit',
+  note: 'Shared note', bucket: 'Bucket list item', wishlist: 'Wishlist item', workspace: 'Workspace',
+};
+const ROUTES = {
+  task: '/tasks', event: '/calendar', goal: '/goals', habit: '/habits',
+  note: '/our-space?tab=notes', bucket: '/our-space?tab=bucket', wishlist: '/our-space?tab=wishlist',
+};
+const ACTIONS = { created: 'added', updated: 'edited', completed: 'completed', reopened: 'reopened', deleted: 'removed', checked_in: 'checked in', joined: 'joined' };
+export const notificationDetails = (entityType, action) => ({
+  title: entityType === 'workspace' && action === 'joined' ? 'Partner joined'
+    : entityType === 'habit' && action === 'reopened' ? 'Habit check-in removed'
+    : entityType === 'wishlist' && action === 'completed' ? 'Wishlist item acquired'
+    : entityType === 'wishlist' && action === 'reopened' ? 'Wishlist item marked pending'
+    : (LABELS[entityType] || 'Activity') + ' ' + (ACTIONS[action] || 'updated'),
+  link: ROUTES[entityType] || (action === 'joined' ? '/dashboard' : '/settings'),
+});
+export function notificationSection(entityType, link) {
+  if (entityType === 'task') return '/tasks';
+  if (entityType === 'event') return '/calendar';
+  if (entityType === 'goal' || entityType === 'habit') return '/goals';
+  if (['note', 'bucket', 'wishlist'].includes(entityType)) return '/our-space';
+  if (entityType === 'workspace') return link === '/dashboard' ? '/dashboard' : '/settings';
+  return '/activity';
+}
+export function summarizeUnread(groups) {
+  const unreadBySection = {};
+  let unreadCount = 0;
+  for (const group of groups || []) {
+    const section = notificationSection(group._id.entityType, group._id.link);
+    unreadCount += group.count;
+    unreadBySection[section] = (unreadBySection[section] || 0) + group.count;
+  }
+  return { unreadCount, unreadBySection };
+}

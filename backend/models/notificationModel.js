@@ -6,6 +6,7 @@ export const NOTIFICATION_TYPES = [
   'task_deadline',
   'event_reminder',
   'goal_updated',
+  'workspace_activity',
 ];
 
 const notificationSchema = new mongoose.Schema(
@@ -44,7 +45,7 @@ const notificationSchema = new mongoose.Schema(
     },
     entityType: {
       type: String,
-      enum: ['task', 'event', 'goal'],
+      enum: ['task', 'event', 'goal', 'habit', 'note', 'bucket', 'wishlist', 'workspace'],
       default: 'task',
     },
     entityId: {
