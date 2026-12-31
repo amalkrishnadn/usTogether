@@ -5,12 +5,14 @@ import {
   createTask,
   updateTask,
   deleteTask,
+  stopRepeatSeries,
 } from '../controllers/taskController.js';
 import {
   TASK_CATEGORIES,
   TASK_PRIORITIES,
   TASK_STATUSES,
 } from '../models/taskModel.js';
+import { REPEAT_FREQUENCIES } from '../models/taskRepeatSeriesModel.js';
 import { protect } from '../middleware/jwtMiddleware.js';
 import { requireWorkspace } from '../middleware/workspaceMiddleware.js';
 
@@ -50,6 +52,7 @@ router.post(
       .optional({ values: 'falsy' })
       .isISO8601()
       .withMessage('Invalid due date'),
+    body('repeat').optional().isIn(['none', ...REPEAT_FREQUENCIES]).withMessage('Invalid repeat frequency'),
     body('assignedTo')
       .optional()
       .isArray({ min: 1, max: 2 })
@@ -92,6 +95,7 @@ router.put(
         return !Number.isNaN(Date.parse(value));
       })
       .withMessage('Invalid due date'),
+    body('repeat').optional().isIn(['none', ...REPEAT_FREQUENCIES]).withMessage('Invalid repeat frequency'),
     body('assignedTo')
       .optional()
       .isArray({ min: 1, max: 2 })
@@ -100,6 +104,7 @@ router.put(
   updateTask
 );
 
+router.patch('/repeat-series/:id/stop', stopRepeatSeries);
 router.delete('/:id', deleteTask);
 
 export default router;

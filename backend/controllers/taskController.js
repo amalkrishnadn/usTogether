@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import Task from '../models/taskModel.js';
+import TaskRepeatSeries from '../models/taskRepeatSeriesModel.js';
+import { utcDate, nextAfterToday, recurrenceReferenceDate, seriesTemplate, SERIES_POPULATE, emitSeriesChange, materializeRecurringTasks } from '../utils/taskRecurrence.js';
 import { getIO } from '../sockets/socket.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
 import { createActivity } from '../utils/createActivity.js';
@@ -8,6 +10,7 @@ const POPULATE_FIELDS = [
   { path: 'createdBy', select: 'name email avatar' },
   { path: 'assignedTo', select: 'name email avatar' },
   { path: 'completedBy', select: 'name email avatar' },
+  SERIES_POPULATE,
 ];
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -59,16 +62,21 @@ const validateAssignees = (assignedToInput, workspace, fallbackUserId) => {
 
 const COMPLETED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
-export const purgeExpiredCompletedTasks = async (workspaceId) => {
+export const purgeExpiredCompletedTasks = async (workspaceId, dateKey) => {
   const cutoff = new Date(Date.now() - COMPLETED_RETENTION_MS);
-  await Task.deleteMany({
-    workspaceId,
-    status: 'Completed',
-    $or: [
-      { completedAt: { $lte: cutoff } },
-      { completedAt: null, updatedAt: { $lte: cutoff } },
-    ],
-  });
+  // Run independent work concurrently so an empty repeat-rule lookup adds no
+  // sequential database round-trip to existing task/dashboard reads.
+  await Promise.all([
+    materializeRecurringTasks(workspaceId, dateKey).catch(error => console.error('Recurring task generation error:', error.message)),
+    Task.deleteMany({
+      workspaceId,
+      status: 'Completed',
+      $or: [
+        { completedAt: { $lte: cutoff } },
+        { completedAt: null, updatedAt: { $lte: cutoff } },
+      ],
+    }),
+  ]);
 };
 
 const emitWorkspaceTaskEvent = (workspaceId, eventName, payload) => {
@@ -83,7 +91,7 @@ const emitWorkspaceTaskEvent = (workspaceId, eventName, payload) => {
 // @access  Private (Workspace member)
 export const getTasks = async (req, res, next) => {
   try {
-    await purgeExpiredCompletedTasks(req.workspaceId);
+    await purgeExpiredCompletedTasks(req.workspaceId, req.query.dateKey);
 
     const {
       view = 'all',
@@ -153,9 +161,10 @@ export const getTasks = async (req, res, next) => {
     }
 
     const unfiltered = Object.keys(filter).length === 1;
-    const [tasks, summaryRows] = await Promise.all([
+    const [tasks, summaryRows, repeatSeries] = await Promise.all([
       Task.find(filter).populate(POPULATE_FIELDS).sort({ createdAt: -1 }).lean(),
       unfiltered ? Promise.resolve(null) : Task.find({ workspaceId: req.workspaceId }, 'status dueDate').lean(),
+      TaskRepeatSeries.find({ workspaceId: req.workspaceId, active: true }).select('title frequency nextDueDate').sort({ nextDueDate: 1 }).lean(),
     ]);
 
     // Always place incomplete tasks above completed tasks; newest tasks at top by default
@@ -219,11 +228,39 @@ export const getTasks = async (req, res, next) => {
       success: true,
       tasks,
       summary,
+      repeatSeries,
     });
   } catch (error) {
     next(error);
   }
 };
+
+async function saveNewRepeatSeries(task, workspaceId, repeat, dateKey) {
+  const id = task.repeatSeriesId;
+  const anchorDay = task.dueDate.getUTCDate();
+  try {
+    await TaskRepeatSeries.create({ _id: id, workspaceId, ...seriesTemplate(task),
+      frequency: repeat, anchorDay,
+      nextDueDate: nextAfterToday(task.dueDate, repeat, anchorDay, recurrenceReferenceDate(dateKey)) });
+    emitSeriesChange(workspaceId);
+    return null;
+  } catch (error) {
+    // Handle ambiguous network errors after an acknowledged create. If the
+    // series was saved, leave it intact; otherwise keep the task as one-time.
+    try {
+      if (await TaskRepeatSeries.exists({ _id: id, workspaceId })) {
+        emitSeriesChange(workspaceId);
+        return null;
+      }
+      await Task.updateOne({ _id: task._id, workspaceId, repeatSeriesId: id }, { $set: { repeatSeriesId: null } });
+      task.repeatSeriesId = null;
+    } catch (checkError) {
+      console.error('Could not reconcile repeating task:', checkError.message);
+    }
+    console.error('Could not enable repeating task:', error.message);
+    return 'Task saved, but repeat setup could not be confirmed. Check Repeating tasks before retrying.';
+  }
+}
 
 // @desc    Create a new task in the workspace
 // @route   POST /api/tasks
@@ -232,8 +269,12 @@ export const createTask = async (req, res, next) => {
   try {
     if (handleValidationErrors(req, res)) return;
 
-    const { title, description, assignedTo, priority, status, category, dueDate } =
+    const { title, description, assignedTo, priority, status, category, dueDate, repeat = 'none' } =
       req.body;
+    const parsedDue = parseDueDate(dueDate);
+    if (repeat !== 'none' && !parsedDue) {
+      return res.status(400).json({ success: false, message: 'A first due date is required for a repeating task.' });
+    }
 
     const assigneeCheck = validateAssignees(
       assignedTo,
@@ -262,7 +303,9 @@ export const createTask = async (req, res, next) => {
       });
     }
 
+    const repeatSeriesId = repeat === 'none' ? null : new mongoose.Types.ObjectId();
     const task = await Task.create({
+      repeatSeriesId,
       workspaceId: req.workspaceId,
       title: title.trim(),
       description: description ? description.trim() : '',
@@ -271,11 +314,12 @@ export const createTask = async (req, res, next) => {
       priority: priority || 'Medium',
       status: finalStatus,
       category: category || 'Personal',
-      dueDate: parseDueDate(dueDate),
+      dueDate: repeatSeriesId ? utcDate(parsedDue) : parsedDue,
       completedAt: isCompleted ? new Date() : null,
       completedBy: isCompleted ? req.user._id : null,
     });
 
+    const repeatWarning = repeatSeriesId ? await saveNewRepeatSeries(task, req.workspaceId, repeat, req.body.dateKey) : null;
     const populated = await Task.populate(task.toObject(), POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:created', populated);
 
@@ -295,6 +339,7 @@ export const createTask = async (req, res, next) => {
     return res.status(201).json({
       success: true,
       message: 'Task created.',
+      repeatWarning,
       task: populated,
     });
   } catch (error) {
@@ -323,8 +368,13 @@ export const updateTask = async (req, res, next) => {
 
     const prevStatus = task.status;
 
-    const { title, description, assignedTo, priority, status, category, dueDate } =
-      req.body;
+    const { title, description, assignedTo, priority, status, category, dueDate, repeat } = req.body;
+    const previousDue = task.dueDate;
+    const newDue = dueDate === undefined ? task.dueDate : parseDueDate(dueDate);
+    const series = repeat === undefined || !task.repeatSeriesId ? null : await TaskRepeatSeries.findOne({ _id: task.repeatSeriesId, workspaceId: req.workspaceId, active: true });
+    if (repeat !== undefined && repeat !== 'none' && !newDue) {
+      return res.status(400).json({ success: false, message: 'A due date is required for a repeating task.' });
+    }
 
     if (assignedTo !== undefined) {
       const assigneeCheck = validateAssignees(
@@ -345,7 +395,7 @@ export const updateTask = async (req, res, next) => {
     if (description !== undefined) task.description = description.trim();
     if (priority !== undefined) task.priority = priority;
     if (category !== undefined) task.category = category;
-    if (dueDate !== undefined) task.dueDate = parseDueDate(dueDate);
+    if (dueDate !== undefined) task.dueDate = repeat && repeat !== 'none' ? utcDate(newDue) : newDue;
 
     if (status !== undefined && status !== task.status) {
       const touchesCompleted = status === 'Completed' || task.status === 'Completed';
@@ -373,7 +423,36 @@ export const updateTask = async (req, res, next) => {
       }
     }
 
+    // An explicit repeat choice in the edit form changes future occurrences.
+    // Quick status/priority changes (which do not include repeat) affect only this occurrence.
+    const startSeries = repeat !== undefined && repeat !== 'none' && !series;
+    if (startSeries) task.repeatSeriesId = new mongoose.Types.ObjectId();
+    if (repeat === 'none') task.repeatSeriesId = null;
+    if (repeat && repeat !== 'none') task.dueDate = utcDate(newDue);
     await task.save();
+    let repeatWarning = null;
+    if (startSeries) {
+      repeatWarning = await saveNewRepeatSeries(task, req.workspaceId, repeat, req.body.dateKey);
+    } else if (series) {
+      try {
+        if (repeat === 'none') {
+        await TaskRepeatSeries.updateOne({ _id: series._id, workspaceId: req.workspaceId }, { $set: { active: false }, $inc: { revision: 1 } });
+      } else {
+        const updates = { ...seriesTemplate(task), frequency: repeat };
+        const changedDate = !previousDue || utcDate(previousDue).getTime() !== task.dueDate.getTime();
+        if (changedDate || repeat !== series.frequency) {
+          const anchorDay = task.dueDate.getUTCDate();
+          updates.anchorDay = anchorDay;
+          updates.nextDueDate = nextAfterToday(task.dueDate, repeat, anchorDay, recurrenceReferenceDate(req.body.dateKey));
+        }
+        await TaskRepeatSeries.updateOne({ _id: series._id, workspaceId: req.workspaceId, active: true }, { $set: updates, $inc: { revision: 1 } });
+      }
+      emitSeriesChange(req.workspaceId);
+      } catch (error) {
+        console.error('Repeat schedule update failed:', error.message);
+        repeatWarning = 'Task saved, but future schedule update could not be confirmed. Check Repeating tasks.';
+      }
+    }
 
     const populated = await Task.populate(task.toObject(), POPULATE_FIELDS);
     emitWorkspaceTaskEvent(req.workspaceId, 'task:updated', populated);
@@ -401,6 +480,7 @@ export const updateTask = async (req, res, next) => {
     return res.status(200).json({
       success: true,
       message: 'Task updated.',
+      repeatWarning,
       task: populated,
     });
   } catch (error) {
@@ -445,4 +525,24 @@ export const deleteTask = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+// Stop a rule even if its last occurrence was deleted or has aged out.
+export const stopRepeatSeries = async (req, res, next) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid repeat series.' });
+    }
+    const series = await TaskRepeatSeries.findOneAndUpdate(
+      { _id: req.params.id, workspaceId: req.workspaceId, active: true },
+      { $set: { active: false }, $inc: { revision: 1 } },
+      { new: true },
+    );
+    if (!series) return res.status(404).json({ success: false, message: 'Repeat series not found.' });
+    emitSeriesChange(req.workspaceId);
+    await createActivity({ workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id,
+      action: 'updated', entityType: 'task', entityId: series._id, entityTitle: series.title,
+      message: `${req.user.name.split(' ')[0]} stopped repeating "${series.title}".` });
+    return res.json({ success: true, message: 'Repeating task stopped. Existing tasks were preserved.' });
+  } catch (error) { next(error); }
 };

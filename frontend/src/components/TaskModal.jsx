@@ -37,6 +37,7 @@ export default function TaskModal({
     status: 'Pending',
     category: 'Personal',
     dueDate: '',
+    repeat: 'none',
   });
   const [error, setError] = useState('');
 
@@ -52,6 +53,7 @@ export default function TaskModal({
         status: task.status || 'Pending',
         category: task.category || 'Personal',
         dueDate: toDateInputValue(task.dueDate),
+        repeat: task.repeatSeriesId?.active ? task.repeatSeriesId.frequency : 'none',
       });
     } else {
       setForm({
@@ -62,6 +64,7 @@ export default function TaskModal({
         status: 'Pending',
         category: 'Personal',
         dueDate: '',
+        repeat: 'none',
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,6 +146,11 @@ export default function TaskModal({
       return;
     }
 
+    if (form.repeat !== 'none' && !form.dueDate) {
+      setError('Please choose the first due date for this repeating task.');
+      return;
+    }
+
     onSave({
       title: form.title.trim(),
       description: form.description.trim(),
@@ -151,6 +159,7 @@ export default function TaskModal({
       status: form.status,
       category: form.category,
       dueDate: form.dueDate || null,
+      repeat: form.repeat,
     });
   };
 
@@ -403,6 +412,7 @@ export default function TaskModal({
                 <input
                   id="task-due-date"
                   type="date"
+                  required={form.repeat !== 'none'}
                   value={form.dueDate}
                   onChange={(e) =>
                     setForm((p) => ({ ...p, dueDate: e.target.value }))
@@ -411,6 +421,23 @@ export default function TaskModal({
                 />
               </div>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-sand bg-linen/60 p-4">
+            <label htmlFor="task-repeat" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+              Repeat task
+            </label>
+            <select id="task-repeat" className="input-field" value={form.repeat}
+              onChange={(e) => setForm(p => ({ ...p, repeat: e.target.value }))}>
+              <option value="none">Never repeat</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
+              <option value="monthly">Every month</option>
+            </select>
+            {form.repeat !== 'none' ? <p className="mt-2 text-xs leading-relaxed text-muted">
+              Choose a due date. New occurrences appear on or after their due date when either partner opens the workspace.
+              {isEditing && ' Editing this form also updates the future schedule. Existing occurrences are preserved.'}
+            </p> : task?.repeatSeriesId?.active ? <p className="mt-2 text-xs text-muted">Saving will stop future repeats. Previously created tasks stay in your list.</p> : null}
           </div>
 
           {/* Task metadata when editing */}

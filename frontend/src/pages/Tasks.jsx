@@ -6,6 +6,7 @@ import {
   List,
   Plus,
   RotateCcw,
+  Repeat2,
   Search,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -19,6 +20,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { TaskAPI } from '../services/TaskAPI';
 import { applyTaskChange, filterTasks, summarizeTasks, optimisticTask } from '../utils/taskCollection';
 import { getErrorMessage } from '../services/AxiosConfig';
+import { formatTaskDueDate } from '../utils/dateUtils';
 import {
   TASK_CATEGORIES,
   TASK_PRIORITIES,
@@ -36,9 +38,13 @@ export default function Tasks() {
   const { partner, socket } = useWorkspace();
 
   const [serverTasks, setServerTasks] = useState([]);
+  const [repeatSeries, setRepeatSeries] = useState([]);
+  const [stoppingSeries, setStoppingSeries] = useState(null);
+  const [savingSeries, setSavingSeries] = useState(false);
   const [pending, setPending] = useState({});
   const pendingIds = useRef(new Set());
   const activeRead = useRef(null);
+  const seriesRefreshPending = useRef(false);
   const socketRef = useRef(socket);
   socketRef.current = socket;
   const deletedIds = useRef(new Set());
@@ -80,12 +86,14 @@ export default function Tasks() {
       if (activeRead.current !== read) return;
       // Preserve changes received while a snapshot was in flight.
       setServerTasks(read.changes.reduce((list, [task, deleted]) => applyTaskChange(list, task, deleted), (data.tasks || []).filter((task) => !deletedIds.current.has(task._id))));
+      setRepeatSeries(data.repeatSeries || []);
     } catch (err) {
       if (activeRead.current === read) toast.error(getErrorMessage(err, 'Could not load tasks'));
     } finally {
       if (activeRead.current === read) {
         activeRead.current = null;
         setLoading(false);
+        if (seriesRefreshPending.current) { seriesRefreshPending.current = false; fetchTasks(); }
       }
     }
   }, []);
@@ -110,11 +118,17 @@ export default function Tasks() {
     const handleUpsert = (task) => applyChange(task);
     const handleDelete = (task) => applyChange(task, true);
     const refresh = () => fetchTasks();
+    const refreshSeries = () => {
+      if (activeRead.current) seriesRefreshPending.current = true;
+      else fetchTasks();
+    };
+    socket.on('task:series-changed', refreshSeries);
     socket.on('task:created', handleUpsert);
     socket.on('task:updated', handleUpsert);
     socket.on('task:deleted', handleDelete);
     socket.on('connect', refresh);
     return () => {
+      socket.off('task:series-changed', refreshSeries);
       socket.off('task:created', handleUpsert);
       socket.off('task:updated', handleUpsert);
       socket.off('task:deleted', handleDelete);
@@ -166,11 +180,15 @@ export default function Tasks() {
       if (editingTask?._id) {
         const data = await TaskAPI.updateTask(editingTask._id, payload);
         applyChange(data.task);
-        toast.success('Task updated');
+        if (data.repeatWarning) toast.error(data.repeatWarning); else toast.success('Task updated');
       } else {
         const data = await TaskAPI.createTask(payload);
         applyChange(data.task);
-        toast.success('Task created');
+        if (data.repeatWarning) toast.error(data.repeatWarning); else toast.success('Task created');
+      }
+      if (payload.repeat !== 'none' || editingTask?.repeatSeriesId?.active) {
+        if (activeRead.current) seriesRefreshPending.current = true;
+        else fetchTasks();
       }
       setModalOpen(false);
       setEditingTask(null);
@@ -218,6 +236,20 @@ export default function Tasks() {
     } finally {
       setDeletingTask(false);
     }
+  };
+
+  const handleStopSeries = async () => {
+    if (!stoppingSeries) return;
+    setSavingSeries(true);
+    try {
+      await TaskAPI.stopRepeatSeries(stoppingSeries._id);
+      setStoppingSeries(null);
+      toast.success('Future repeats stopped. Existing tasks preserved.');
+      if (activeRead.current) seriesRefreshPending.current = true;
+      else fetchTasks();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Could not stop repeat'));
+    } finally { setSavingSeries(false); }
   };
 
   const boardColumns = useMemo(() => {
@@ -489,6 +521,27 @@ export default function Tasks() {
         </div>
       </section>
 
+      {repeatSeries.length > 0 && (
+        <section className="card-base p-5 sm:p-6" aria-label="Repeating tasks">
+          <div className="flex items-center gap-2">
+            <Repeat2 className="h-5 w-5 text-taupe-dark" aria-hidden="true" />
+            <h2 className="font-serif text-xl text-ink">Repeating tasks</h2>
+          </div>
+          <p className="mt-1 text-sm text-muted">Future occurrences appear automatically when due. Stop any schedule without deleting existing tasks.</p>
+          <div className="mt-3 divide-y divide-sand">
+            {repeatSeries.map(series => (
+              <div key={series._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-medium text-ink">{series.title}</p>
+                  <p className="text-xs text-muted capitalize">{series.frequency} · Next: {formatTaskDueDate(series.nextDueDate)}</p>
+                </div>
+                <button type="button" onClick={() => setStoppingSeries(series)} className="btn-secondary text-xs">Stop repeating</button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Task content: loading, empty, list, or board */}
       {loading ? (
         <div className="space-y-3">
@@ -605,11 +658,23 @@ export default function Tasks() {
         onSave={handleSaveTask}
       />
 
+      <ConfirmModal
+        isOpen={Boolean(stoppingSeries)}
+        title="Stop repeating task?"
+        message={`Future repeats of "${stoppingSeries?.title}" will stop. Existing tasks will remain untouched.`}
+        confirmLabel="Stop repeating"
+        loading={savingSeries}
+        onConfirm={handleStopSeries}
+        onCancel={() => setStoppingSeries(null)}
+      />
+
       {/* Delete confirmation */}
       <ConfirmModal
         isOpen={Boolean(taskToDelete)}
         title="Delete task?"
-        message={`Are you sure you want to remove "${taskToDelete?.title}"? This action cannot be undone.`}
+        message={taskToDelete?.repeatSeriesId?.active
+          ? `Remove this occurrence of "${taskToDelete.title}"? The repeating schedule will continue; use Stop repeating to end it.`
+          : `Are you sure you want to remove "${taskToDelete?.title}"? This action cannot be undone.`}
         confirmLabel="Delete task"
         loading={deletingTask}
         onConfirm={handleConfirmDelete}

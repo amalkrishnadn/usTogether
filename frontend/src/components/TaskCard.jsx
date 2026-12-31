@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Circle,
   Pencil,
+  Repeat2,
   Trash2,
 } from 'lucide-react';
 import Avatar from './Avatar';
@@ -130,6 +131,13 @@ export default function TaskCard({
             <span className="badge-soft border border-sand bg-linen text-ink">
               {task.category}
             </span>
+
+            {task.repeatSeriesId?.active && (
+              <span className="badge-soft border border-taupe/35 bg-taupe-light text-ink">
+                <Repeat2 className="h-3.5 w-3.5 text-taupe-dark" aria-hidden="true" />
+                {({ daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' })[task.repeatSeriesId.frequency]} repeat
+              </span>
+            )}
 
             {/* Inline priority selector */}
             <select

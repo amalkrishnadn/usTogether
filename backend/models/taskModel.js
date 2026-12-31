@@ -68,6 +68,11 @@ const taskSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    repeatSeriesId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TaskRepeatSeries',
+      default: null,
+    },
     completedAt: {
       type: Date,
       default: null,
