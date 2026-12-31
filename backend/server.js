@@ -19,7 +19,7 @@ import Memory from './models/memoryModel.js';
 import ShoppingItem from './models/shoppingItemModel.js';
 import PushSubscription from './models/pushSubscriptionModel.js';
 import TaskRepeatSeries from './models/taskRepeatSeriesModel.js';
-import { FinanceBudget, FinanceExpense, FinanceSavingsGoal } from './models/financeModels.js';
+import { FinanceBudget, FinanceExpense, FinanceSavingsGoal, PersonalFinanceBudget, PersonalFinanceExpense, PersonalFinanceSavingsGoal } from './models/financeModels.js';
 import authRoutes from './routes/authRoutes.js';
 import workspaceRoutes from './routes/workspaceRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
@@ -165,6 +165,7 @@ const startServer = async () => {
     // migrations or data backfills; existing record schemas stay compatible.
     Checkin.init(), Memory.init(), ShoppingItem.init(), PushSubscription.init(),
     TaskRepeatSeries.init(), FinanceBudget.init(), FinanceExpense.init(), FinanceSavingsGoal.init(),
+    PersonalFinanceBudget.init(), PersonalFinanceExpense.init(), PersonalFinanceSavingsGoal.init(),
   ]);
 
   server.listen(PORT, () => {
