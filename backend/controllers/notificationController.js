@@ -10,7 +10,7 @@ const notifyChanged = (userId) => getIO()?.to(`user:${userId}`).emit('notificati
 // @access  Private (Workspace member)
 export const getNotifications = async (req, res, next) => {
   try {
-    await syncUpcomingReminders(req.workspaceId, req.user._id);
+    await syncUpcomingReminders(req.workspaceId, req.user._id, req.query.dateKey);
 
     const filter = {
       workspaceId: req.workspaceId,

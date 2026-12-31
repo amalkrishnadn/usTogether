@@ -4,6 +4,7 @@ import Event from '../models/eventModel.js';
 import { getIO } from '../sockets/socket.js';
 import { getTodayDateKey } from './workspaceHelpers.js';
 import { enqueuePushNotification } from './webPush.js';
+import { materializeRecurringTasks } from './taskRecurrence.js';
 
 /**
  * Persists one or more notifications in MongoDB and emits them in real time
@@ -67,9 +68,10 @@ export const createNotification = async ({
  * Generates persistent deadline & event reminder notifications once per day
  * when a task is due within 24 hours or an event starts within 24 hours.
  */
-export const syncUpcomingReminders = async (workspaceId, userId) => {
+export const syncUpcomingReminders = async (workspaceId, userId, dateKey) => {
   try {
     const now = new Date();
+    await materializeRecurringTasks(workspaceId, dateKey, now).catch(error => console.error('Recurring reminder task sync error:', error.message));
     const todayKey = getTodayDateKey(now);
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     const tomorrowKey = getTodayDateKey(tomorrow);

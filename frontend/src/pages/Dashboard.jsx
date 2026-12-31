@@ -135,8 +135,9 @@ export default function Dashboard() {
   const handleQuickCreateTask = async (payload) => {
     setSavingTask(true);
     try {
-      await TaskAPI.createTask(payload);
-      toast.success('Task added');
+      const created = await TaskAPI.createTask(payload);
+      if (created.repeatWarning) toast.error(created.repeatWarning);
+      else toast.success('Task added');
       setQuickTaskOpen(false);
       scheduleRefresh();
     } catch (err) {

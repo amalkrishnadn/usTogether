@@ -1,8 +1,9 @@
 import api from './AxiosConfig';
+import { format } from 'date-fns';
 
 export const NotificationAPI = {
   getNotifications: async () => {
-    const { data } = await api.get('/notifications');
+    const { data } = await api.get('/notifications', { params: { dateKey: format(new Date(), 'yyyy-MM-dd') } });
     return data;
   },
   markAsRead: async (id) => {
