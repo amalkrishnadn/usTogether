@@ -20,7 +20,7 @@ const shiftDateKey = (dateKey, deltaDays) => {
 // @access  Private (Workspace member)
 export const getDashboardData = async (req, res, next) => {
   try {
-    await purgeExpiredCompletedTasks(req.workspaceId);
+    await purgeExpiredCompletedTasks(req.workspaceId, req.query.dateKey);
 
     const todayKey = isValidDateKey(req.query.dateKey)
       ? req.query.dateKey
@@ -203,7 +203,7 @@ export const getDashboardData = async (req, res, next) => {
 // @access  Private (Workspace member)
 export const getWeeklyReport = async (req, res, next) => {
   try {
-    await purgeExpiredCompletedTasks(req.workspaceId);
+    await purgeExpiredCompletedTasks(req.workspaceId, req.query.dateKey);
 
     const todayKey = isValidDateKey(req.query.dateKey)
       ? req.query.dateKey
