@@ -3,6 +3,7 @@ import Task from '../models/taskModel.js';
 import Event from '../models/eventModel.js';
 import { getIO } from '../sockets/socket.js';
 import { getTodayDateKey } from './workspaceHelpers.js';
+import { enqueuePushNotification } from './webPush.js';
 
 /**
  * Persists one or more notifications in MongoDB and emits them in real time
@@ -37,6 +38,9 @@ export const createNotification = async ({
     if (dedupeKey) payload.dedupeKey = dedupeKey;
 
     const notification = await Notification.create(payload);
+    // Durable in-app notification is the source of truth; push is an opt-in,
+    // privacy-safe delivery signal for this recipient only.
+    enqueuePushNotification({ workspaceId, recipient, notificationId: notification._id });
     const populated = await notification.populate(
       'actor',
       'name email avatar'

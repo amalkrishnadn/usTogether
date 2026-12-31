@@ -40,3 +40,33 @@ self.addEventListener('fetch', (event) => {
     });
   }));
 });
+
+// Opt-in phone alerts deliberately contain no private workspace information.
+self.addEventListener('push', (event) => {
+  let id;
+  try { id = event.data?.json()?.notificationId; } catch { /* generic alert */ }
+  const tag = typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)
+    ? `ustogether-${id}` : 'ustogether-update';
+  event.waitUntil(self.registration.showNotification('UsTogether', {
+    body: 'You have a new update in UsTogether. Open the app to see it.',
+    icon: '/icons/icon-192.png',
+    tag,
+    // Never use arbitrary payload URLs or notification text from the server.
+    data: { path: '/dashboard' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL('/dashboard', self.location.origin).href;
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+        // Don't discard unsaved form state in a running app; just foreground it.
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  })());
+});

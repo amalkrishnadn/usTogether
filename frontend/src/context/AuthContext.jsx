@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useState } from 'react';
 import { AuthAPI } from '../services/AuthAPI';
+import { disablePushForCurrentDevice } from '../utils/webPush';
 
 export const AuthContext = createContext(null);
 
@@ -19,6 +20,8 @@ export function AuthProvider({ children }) {
       return data;
     } catch (error) {
       if (error?.response?.status === 401) {
+        // A signed-out session must not keep another member's local subscription.
+        void disablePushForCurrentDevice({ removeServer: false });
         setUser(null);
         setInitialWorkspace(null);
       } else {
@@ -37,6 +40,7 @@ export function AuthProvider({ children }) {
   const retrySession = () => { setLoading(true); return refreshUser(); };
 
   const login = async (credentials) => {
+    await disablePushForCurrentDevice({ removeServer: false });
     const data = await AuthAPI.login(credentials);
     setUser(data.user);
     setInitialWorkspace(data.workspace || null);
@@ -44,6 +48,7 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (payload) => {
+    await disablePushForCurrentDevice({ removeServer: false });
     const data = await AuthAPI.register(payload);
     setUser(data.user);
     setInitialWorkspace(data.workspace || null);
@@ -51,6 +56,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    await disablePushForCurrentDevice();
     await AuthAPI.logout();
     setUser(null);
     setInitialWorkspace(null);
