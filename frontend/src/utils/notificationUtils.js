@@ -5,6 +5,9 @@ export function notificationSection(item) {
   if (item.entityType === 'event') return '/calendar';
   if (['goal', 'habit'].includes(item.entityType)) return '/goals';
   if (['note', 'bucket', 'wishlist'].includes(item.entityType)) return '/our-space';
+  if (['checkin', 'memory'].includes(item.entityType)) return '/together';
+  if (item.entityType === 'finance') return '/finance';
+  if (item.entityType === 'shopping') return '/shopping';
   if (item.entityType === 'workspace') return item.link === '/dashboard' ? '/dashboard' : '/settings';
   return '/activity';
 }
@@ -14,6 +17,8 @@ export function notificationDestination(item) {
     task: '/tasks', event: '/calendar', goal: '/goals', habit: '/habits',
     note: '/our-space?tab=notes', bucket: '/our-space?tab=bucket',
     wishlist: '/our-space?tab=wishlist',
+    checkin: '/together?tab=checkins', memory: '/together?tab=memories',
+    finance: '/finance', shopping: '/shopping',
   }[item.entityType];
   return expected || notificationSection(item);
 }

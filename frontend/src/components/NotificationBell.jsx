@@ -18,11 +18,6 @@ export default function NotificationBell() {
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
-  const [browserPermission, setBrowserPermission] = useState(
-    typeof window !== 'undefined' && 'Notification' in window
-      ? window.Notification.permission
-      : 'unsupported'
-  );
   const containerRef = useRef(null);
 
   useEffect(() => {
@@ -34,15 +29,6 @@ export default function NotificationBell() {
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
-
-  const requestBrowserPermission = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    const perm = await window.Notification.requestPermission();
-    setBrowserPermission(perm);
-    if (perm === 'granted') {
-      toast.success('Browser alerts enabled');
-    }
-  };
 
   const handleNotificationClick = async (item) => {
     try {
@@ -91,19 +77,13 @@ export default function NotificationBell() {
             )}
           </div>
 
-          {browserPermission === 'default' && (
-            <div className="flex items-center justify-between gap-2 border-b border-sand bg-blush-light/50 px-4 py-2.5 text-xs">
-              <span className="text-ink">Get desktop alerts for updates</span>
-              <button
-                type="button"
-                onClick={requestBrowserPermission}
-                className="inline-flex items-center gap-1 rounded-lg bg-surface border border-sand px-2.5 py-1 font-medium text-ink hover:border-taupe"
-              >
-                <BellRing className="h-3 w-3 text-taupe-dark" />
-                Enable
-              </button>
-            </div>
-          )}
+          <div className="flex items-center justify-between gap-2 border-b border-sand bg-blush-light/50 px-4 py-2.5 text-xs">
+            <span className="text-ink">Manage phone alerts</span>
+            <button type="button" onClick={() => { setOpen(false); navigate('/settings#push-notifications'); }}
+              className="inline-flex items-center gap-1 rounded-lg bg-surface border border-sand px-2.5 py-1 font-medium text-ink hover:border-taupe">
+              <BellRing className="h-3 w-3 text-taupe-dark" /> Settings
+            </button>
+          </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-sand/70">
             {notifications.length === 0 ? (

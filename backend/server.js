@@ -26,6 +26,11 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import noteRoutes from './routes/noteRoutes.js';
 import bucketRoutes from './routes/bucketRoutes.js';
 import wishlistRoutes from './routes/wishlistRoutes.js';
+import financeRoutes from './routes/financeRoutes.js';
+import togetherRoutes from './routes/togetherRoutes.js';
+import shoppingRoutes from './routes/shoppingRoutes.js';
+import recapRoutes from './routes/recapRoutes.js';
+import pushRoutes from './routes/pushRoutes.js';
 import { initSocket } from './sockets/socket.js';
 import { sanitizeRequest } from './middleware/sanitizeMiddleware.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
@@ -113,6 +118,11 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/notes', noteRoutes);
 app.use('/api/bucket', bucketRoutes);
 app.use('/api/wishlist', wishlistRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/together', togetherRoutes);
+app.use('/api/shopping', shoppingRoutes);
+app.use('/api/recap', recapRoutes);
+app.use('/api/push', pushRoutes);
 
 // Optional single-service production static frontend serving
 if (process.env.SERVE_FRONTEND === 'true') {

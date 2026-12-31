@@ -25,3 +25,16 @@ test('Server total is authoritative beyond visible notification limit',()=>{
  const state=normalizeNotifications({notifications:[sample('a','habit')],unreadCount:84,unreadBySection:{'/goals':84}});
  assert.equal(state.unreadCount,84);assert.equal(withoutUnread(state,'a').unreadBySection['/goals'],83);
 });
+
+test('New shared-feature notifications link to their exact tabs and badge groups', () => {
+  for (const [type, section, dest] of [
+    ['checkin', '/together', '/together?tab=checkins'],
+    ['memory', '/together', '/together?tab=memories'],
+    ['finance', '/finance', '/finance'],
+    ['shopping', '/shopping', '/shopping'],
+  ]) {
+    const item = { _id: type, entityType: type, isRead: false };
+    assert.equal(notificationSection(item), section);
+    assert.equal(notificationDestination(item), dest);
+  }
+});

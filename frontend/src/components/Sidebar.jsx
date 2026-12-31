@@ -5,6 +5,9 @@ import {
   CheckSquare,
   Heart,
   HeartHandshake,
+  Wallet,
+  ShoppingCart,
+  CalendarCheck,
   LayoutDashboard,
   Settings,
   Target,
@@ -21,6 +24,10 @@ const ICON_MAP = {
   CalendarDays,
   Target,
   HeartHandshake,
+  Heart,
+  Wallet,
+  ShoppingCart,
+  CalendarCheck,
   Activity,
   Settings,
 };
@@ -31,14 +38,14 @@ export default function Sidebar({ onNavigate }) {
   const location = useLocation();
 
   return (
-    <aside className="flex h-full w-64 flex-col border-r border-sand bg-surface px-4 py-6">
+    <aside className="flex min-h-0 h-full w-64 flex-col overflow-hidden border-r border-sand bg-surface px-4 py-6">
       <div className="px-2">
         <BrandMark />
       </div>
 
       {/* Workspace summary pill */}
       {workspace && (
-        <div className="mt-6 rounded-2xl border border-sand bg-linen/80 p-3.5">
+        <div className="mt-5 shrink-0 rounded-2xl border border-sand bg-linen/80 p-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-xs font-semibold uppercase tracking-wider text-muted">
               Workspace
@@ -76,7 +83,7 @@ export default function Sidebar({ onNavigate }) {
       )}
 
       {/* Navigation links */}
-      <nav className="mt-6 flex-1 space-y-1">
+      <nav className="mt-5 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1 pr-1">
         {NAV_ITEMS.map((item) => {
           const Icon = ICON_MAP[item.icon] || LayoutDashboard;
           const count = unreadBySection[item.path] || 0;
@@ -121,7 +128,7 @@ export default function Sidebar({ onNavigate }) {
           to="/profile"
           onClick={onNavigate}
           className={({ isActive }) =>
-            `mt-4 flex items-center gap-3 rounded-2xl border p-3 transition-all duration-150 ${
+            `mt-4 shrink-0 flex items-center gap-3 rounded-2xl border p-3 transition-all duration-150 ${
               isActive
                 ? 'border-taupe bg-taupe-light/60'
                 : 'border-sand bg-linen/50 hover:border-taupe/50'

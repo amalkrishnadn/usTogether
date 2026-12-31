@@ -1,10 +1,12 @@
 const LABELS = {
   task: 'Task', event: 'Calendar event', goal: 'Goal', habit: 'Habit',
   note: 'Shared note', bucket: 'Bucket list item', wishlist: 'Wishlist item', workspace: 'Workspace',
+  checkin: 'Daily check-in', memory: 'Memory', finance: 'Budget & savings', shopping: 'Shopping item',
 };
 const ROUTES = {
   task: '/tasks', event: '/calendar', goal: '/goals', habit: '/habits',
   note: '/our-space?tab=notes', bucket: '/our-space?tab=bucket', wishlist: '/our-space?tab=wishlist',
+  checkin: '/together?tab=checkins', memory: '/together?tab=memories', finance: '/finance', shopping: '/shopping',
 };
 const ACTIONS = { created: 'added', updated: 'edited', completed: 'completed', reopened: 'reopened', deleted: 'removed', checked_in: 'checked in', joined: 'joined' };
 export const notificationDetails = (entityType, action) => ({
@@ -20,6 +22,9 @@ export function notificationSection(entityType, link) {
   if (entityType === 'event') return '/calendar';
   if (entityType === 'goal' || entityType === 'habit') return '/goals';
   if (['note', 'bucket', 'wishlist'].includes(entityType)) return '/our-space';
+  if (['checkin', 'memory'].includes(entityType)) return '/together';
+  if (entityType === 'finance') return '/finance';
+  if (entityType === 'shopping') return '/shopping';
   if (entityType === 'workspace') return link === '/dashboard' ? '/dashboard' : '/settings';
   return '/activity';
 }

@@ -15,6 +15,10 @@ const ROUTE_TITLES = {
   '/activity': 'Activity',
   '/profile': 'Profile',
   '/settings': 'Settings',
+  '/together': 'Together',
+  '/finance': 'Budget & Savings',
+  '/shopping': 'Shopping List',
+  '/recap': 'Weekly Recap',
 };
 
 export default function DashboardLayout() {

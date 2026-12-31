@@ -9,6 +9,10 @@ import {
   Flame,
   Gift,
   Heart,
+  Wallet,
+  ShoppingCart,
+  Camera,
+  Smile,
   StickyNote,
   Target,
 } from 'lucide-react';
@@ -42,6 +46,10 @@ const ENTITY_FILTERS = [
   { key: 'bucket', label: 'Bucket List' },
   { key: 'wishlist', label: 'Wishlist' },
   { key: 'workspace', label: 'Workspace' },
+  { key: 'checkin', label: 'Check-ins' },
+  { key: 'memory', label: 'Memories' },
+  { key: 'finance', label: 'Budget & savings' },
+  { key: 'shopping', label: 'Shopping' },
 ];
 
 const ENTITY_ICONS = {
@@ -53,6 +61,10 @@ const ENTITY_ICONS = {
   bucket: Compass,
   wishlist: Gift,
   workspace: Heart,
+  checkin: Smile,
+  memory: Camera,
+  finance: Wallet,
+  shopping: ShoppingCart,
 };
 
 export default function Activity() {

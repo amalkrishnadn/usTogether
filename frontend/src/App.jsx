@@ -34,6 +34,14 @@ const loadProfile = () => import('./pages/Profile');
 const Profile = lazy(loadProfile);
 const loadSettings = () => import('./pages/Settings');
 const Settings = lazy(loadSettings);
+const loadTogether = () => import('./pages/Together');
+const Together = lazy(loadTogether);
+const loadFinance = () => import('./pages/Finance');
+const Finance = lazy(loadFinance);
+const loadShopping = () => import('./pages/Shopping');
+const Shopping = lazy(loadShopping);
+const loadRecap = () => import('./pages/Recap');
+const Recap = lazy(loadRecap);
 
 // Start only the likely route chunk while the session request is in flight.
 if (typeof window !== 'undefined') {
@@ -42,7 +50,8 @@ if (typeof window !== 'undefined') {
     '/': loadDashboard, '/dashboard': loadDashboard, '/tasks': loadTasks,
     '/calendar': loadCalendar, '/goals': loadGoals, '/habits': loadHabits,
     '/our-space': loadOurSpace, '/activity': loadActivity, '/profile': loadProfile,
-    '/settings': loadSettings, '/login': loadLogin, '/register': loadRegister,
+    '/settings': loadSettings, '/together': loadTogether, '/finance': loadFinance,
+    '/shopping': loadShopping, '/recap': loadRecap, '/login': loadLogin, '/register': loadRegister,
     '/workspace-setup': loadWorkspaceSetup,
   };
   (preload[route] || loadDashboard)().catch(() => {});
@@ -97,6 +106,10 @@ export default function App() {
                     <Route path="/activity" element={<Activity />} />
                     <Route path="/profile" element={<Profile />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/together" element={<Together />} />
+                    <Route path="/finance" element={<Finance />} />
+                    <Route path="/shopping" element={<Shopping />} />
+                    <Route path="/recap" element={<Recap />} />
                   </Route>
                 </Route>
 

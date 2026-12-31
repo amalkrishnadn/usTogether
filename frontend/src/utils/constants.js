@@ -4,6 +4,10 @@ export const NAV_ITEMS = [
   { label: 'Calendar', path: '/calendar', icon: 'CalendarDays' },
   { label: 'Goals & Habits', path: '/goals', icon: 'Target' },
   { label: 'Our Space', path: '/our-space', icon: 'HeartHandshake' },
+  { label: 'Together', path: '/together', icon: 'Heart' },
+  { label: 'Budget & Savings', path: '/finance', icon: 'Wallet' },
+  { label: 'Shopping List', path: '/shopping', icon: 'ShoppingCart' },
+  { label: 'Weekly Recap', path: '/recap', icon: 'CalendarCheck' },
   { label: 'Activity', path: '/activity', icon: 'Activity' },
   { label: 'Settings', path: '/settings', icon: 'Settings' },
 ];

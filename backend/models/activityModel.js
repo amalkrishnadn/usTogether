@@ -38,6 +38,10 @@ const activitySchema = new mongoose.Schema(
         'note',
         'bucket',
         'wishlist',
+        'checkin',
+        'memory',
+        'finance',
+        'shopping',
       ],
     },
     entityId: {

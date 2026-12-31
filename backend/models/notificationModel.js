@@ -45,7 +45,7 @@ const notificationSchema = new mongoose.Schema(
     },
     entityType: {
       type: String,
-      enum: ['task', 'event', 'goal', 'habit', 'note', 'bucket', 'wishlist', 'workspace'],
+      enum: ['task', 'event', 'goal', 'habit', 'note', 'bucket', 'wishlist', 'workspace', 'checkin', 'memory', 'finance', 'shopping'],
       default: 'task',
     },
     entityId: {

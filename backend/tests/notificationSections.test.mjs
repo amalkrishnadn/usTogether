@@ -16,3 +16,14 @@ test('Aggregation sums all groups, not just bell display records',()=>{
  assert.equal(counts.unreadCount,72);
  assert.deepEqual(counts.unreadBySection,{'/goals':66,'/our-space':6});
 });
+
+test('New entities aggregate into their correct sidebar badge groups', () => {
+  assert.equal(notificationDetails('checkin', 'checked_in').link, '/together?tab=checkins');
+  assert.equal(notificationDetails('memory', 'created').link, '/together?tab=memories');
+  assert.equal(notificationDetails('finance', 'updated').link, '/finance');
+  assert.equal(notificationDetails('shopping', 'completed').link, '/shopping');
+  assert.deepEqual(summarizeUnread([
+    { _id: { entityType: 'checkin' }, count: 2 }, { _id: { entityType: 'memory' }, count: 1 },
+    { _id: { entityType: 'finance' }, count: 3 }, { _id: { entityType: 'shopping' }, count: 4 },
+  ]), { unreadCount: 10, unreadBySection: { '/together': 3, '/finance': 3, '/shopping': 4 } });
+});

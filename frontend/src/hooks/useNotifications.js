@@ -77,9 +77,7 @@ export function useNotifications(user, socket) {
       // Reconcile all counts with the durable server record (including >50 unread).
       scheduleRefresh();
       toast(item.message, { icon: '🔔' });
-      if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
-        try { new window.Notification(item.title, { body: item.message }); } catch { /* Browser blocks desktop alerts */ }
-      }
+      // Native alerts are delivered only through opt-in Web Push (generic lock-screen text).
     };
     socket.on('notification:new', onNew);
     socket.on('notification:changed', scheduleRefresh);
