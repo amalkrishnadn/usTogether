@@ -40,6 +40,14 @@ export function WorkspaceProvider({ children }) {
     }
   }, [user?.workspaceId]);
 
+  useEffect(() => {
+    if (!socket || !user?.workspaceId) return;
+    const sync = () => refreshWorkspace();
+    socket.on('workspace:changed', sync);
+    socket.on('connect', sync);
+    return () => { socket.off('workspace:changed', sync); socket.off('connect', sync); };
+  }, [socket, user?.workspaceId, refreshWorkspace]);
+
   const createWorkspace = async (payload) => {
     const data = await WorkspaceAPI.createWorkspace(payload);
     setWorkspace(data.workspace);

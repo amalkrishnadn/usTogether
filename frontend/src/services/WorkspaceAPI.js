@@ -13,6 +13,10 @@ export const WorkspaceAPI = {
     const { data } = await api.get('/workspace');
     return data;
   },
+  getRelationship: async (timeZone) => {
+    const { data } = await api.get('/workspace/relationship', { params: { timeZone } });
+    return data;
+  },
   updateWorkspace: async (payload) => {
     const { data } = await api.put('/workspace', payload);
     return data;

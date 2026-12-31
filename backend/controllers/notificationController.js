@@ -10,11 +10,12 @@ const notifyChanged = (userId) => getIO()?.to(`user:${userId}`).emit('notificati
 // @access  Private (Workspace member)
 export const getNotifications = async (req, res, next) => {
   try {
-    await syncUpcomingReminders(req.workspaceId, req.user._id, req.query.dateKey);
+    await syncUpcomingReminders(req.workspaceId, req.user._id, req.query.dateKey, req.workspace);
 
     const filter = {
       workspaceId: req.workspaceId,
       recipient: req.user._id,
+      dismissedAt: { $exists: false },
     };
 
     // One aggregation keeps the visible list and all unread section counts
@@ -98,11 +99,12 @@ export const markAllNotificationsRead = async (req, res, next) => {
 // @access  Private (Workspace member)
 export const deleteNotification = async (req, res, next) => {
   try {
-    const deleted = await Notification.findOneAndDelete({
-      _id: req.params.id,
-      workspaceId: req.workspaceId,
-      recipient: req.user._id,
-    });
+    const filter = { _id: req.params.id, workspaceId: req.workspaceId, recipient: req.user._id };
+    // Keep a hidden dedupe record so a dismissed anniversary alert cannot reappear.
+    const deleted = await Notification.findOneAndUpdate(
+      { ...filter, type: 'anniversary_reminder', dismissedAt: { $exists: false } },
+      { $set: { dismissedAt: new Date(), isRead: true } }, { new: true }
+    ) || await Notification.findOneAndDelete({ ...filter, type: { $ne: 'anniversary_reminder' } });
 
     if (!deleted) {
       return res.status(404).json({

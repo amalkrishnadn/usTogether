@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as server from '../utils/relationshipCalendar.js';
+import * as client from '../../frontend/src/utils/relationshipCalendar.js';
+const {relationshipCalendar: calc, validRelationshipDate, dateKeyInZone, milestoneLabel}=server;
+test('first day is zero elapsed days, not negative zero',()=>{assert.equal(calc('2026-12-31','2026-12-31').elapsedDays,0);assert.equal(calc('2026-12-31','2026-12-31').nextMonthly.dateKey,'2027-01-31');});
+test('January 31 clamps in February and restores original day in March',()=>{const r=calc('2026-01-31','2026-02-28');assert.equal(r.celebrationMonths,1);assert.equal(r.nextMonthly.dateKey,'2026-03-31');assert.equal(r.nextYearly.dateKey,'2027-01-31');});
+test('leap-day anniversary is February 28 in common years',()=>{const r=calc('2024-02-29','2025-02-28');assert.equal(r.celebrationMonths,12);assert.equal(r.nextYearly.dateKey,'2026-02-28');assert.equal(milestoneLabel(12),'1-year anniversary');});
+test('one month, two months, full year and two years celebrated on actual calendar dates',()=>{for(const [today,months] of [['2026-02-03',1],['2026-03-03',2],['2027-01-03',12],['2028-01-03',24]])assert.equal(calc('2026-01-03',today).celebrationMonths,months);});
+test('non-anniversary days and next countdown',()=>{const r=calc('2026-01-01','2026-01-30');assert.equal(r.celebrationMonths,0);assert.equal(r.nextMonthly.days,2);assert.equal(r.elapsedDays,29);});
+test('invalid and future dates rejected',()=>{for(const d of ['2026-02-30','bad','2099-01-01','0001-01-01'])assert.equal(validRelationshipDate(d,new Date('2026-12-31')),false);assert.equal(calc('2026-12-31','2026-12-30'),null);assert.equal(calc('2026-02-30','2026-12-31'),null);});
+test('IST join after UTC midnight boundary resolves to actual local date',()=>{assert.equal(dateKeyInZone('2026-12-30T20:00:00Z','Asia/Kolkata'),'2026-12-31');assert.equal(dateKeyInZone(null),null);});
+test('DST-independent calendar days and client/server parity',()=>{for(const [start,today] of [['2026-03-07','2026-03-09'],['2024-02-29','2028-02-29'],['2026-01-31','2026-03-30']])assert.deepEqual(calc(start,today),client.relationshipCalendar(start,today));assert.equal(calc('2026-03-07','2026-03-09').elapsedDays,2);});

@@ -15,6 +15,7 @@ const workspaceSchema = new mongoose.Schema(
       trim: true,
       maxlength: [300, 'Description cannot exceed 300 characters'],
     },
+    pairJoinedAt: { type: Date, default: null },
     anniversaryDate: {
       type: Date,
       default: null,

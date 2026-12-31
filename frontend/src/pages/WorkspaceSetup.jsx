@@ -193,11 +193,13 @@ export default function WorkspaceSetup() {
                   htmlFor="anniversary-date"
                   className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
                 >
-                  Special date / anniversary (optional)
+                  Relationship start date (optional)
                 </label>
                 <input
                   id="anniversary-date"
                   type="date"
+                  min="1900-01-01"
+                  max={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,10)}
                   value={createForm.anniversaryDate}
                   onChange={(e) =>
                     setCreateForm((p) => ({

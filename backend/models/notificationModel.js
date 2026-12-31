@@ -5,6 +5,7 @@ export const NOTIFICATION_TYPES = [
   'task_completed',
   'task_deadline',
   'event_reminder',
+  'anniversary_reminder',
   'goal_updated',
   'workspace_activity',
 ];
@@ -61,6 +62,7 @@ const notificationSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    dismissedAt: { type: Date },
     dedupeKey: {
       type: String,
       trim: true,

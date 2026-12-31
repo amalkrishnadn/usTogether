@@ -4,12 +4,14 @@ import {
   createWorkspace,
   joinWorkspace,
   getWorkspace,
+  getRelationship,
   updateWorkspace,
   generateWorkspaceInvite,
   verifyInviteCode,
 } from '../controllers/workspaceController.js';
 import { protect } from '../middleware/jwtMiddleware.js';
 import { requireWorkspace } from '../middleware/workspaceMiddleware.js';
+import { validRelationshipDate } from '../utils/relationshipCalendar.js';
 
 const router = express.Router();
 
@@ -30,7 +32,7 @@ router.post(
       .trim()
       .isLength({ max: 300 })
       .withMessage('Description cannot exceed 300 characters'),
-    body('anniversaryDate').optional({ values: 'falsy' }).isISO8601(),
+    body('anniversaryDate').optional().custom(value => validRelationshipDate(value)).withMessage('Choose a valid relationship date no later than today.'),
   ],
   createWorkspace
 );
@@ -48,6 +50,7 @@ router.post(
 );
 
 router.get('/', protect, requireWorkspace, getWorkspace);
+router.get('/relationship', protect, requireWorkspace, getRelationship);
 
 router.put(
   '/',
@@ -64,7 +67,7 @@ router.put(
       .trim()
       .isLength({ max: 300 })
       .withMessage('Description cannot exceed 300 characters'),
-    body('anniversaryDate').optional({ values: 'falsy' }).isISO8601(),
+    body('anniversaryDate').optional().custom(value => validRelationshipDate(value)).withMessage('Choose a valid relationship date no later than today.'),
   ],
   updateWorkspace
 );

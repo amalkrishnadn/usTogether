@@ -4,7 +4,8 @@ import Event from '../models/eventModel.js';
 import { getIO } from '../sockets/socket.js';
 import { getTodayDateKey } from './workspaceHelpers.js';
 import { enqueuePushNotification } from './webPush.js';
-import { materializeRecurringTasks } from './taskRecurrence.js';
+import { materializeRecurringTasks, recurrenceReferenceDate } from './taskRecurrence.js';
+import { dateKeyInZone, relationshipCalendar, milestoneLabel } from './relationshipCalendar.js';
 
 /**
  * Persists one or more notifications in MongoDB and emits them in real time
@@ -68,7 +69,7 @@ export const createNotification = async ({
  * Generates persistent deadline & event reminder notifications once per day
  * when a task is due within 24 hours or an event starts within 24 hours.
  */
-export const syncUpcomingReminders = async (workspaceId, userId, dateKey) => {
+export const syncUpcomingReminders = async (workspaceId, userId, dateKey, workspace) => {
   try {
     const now = new Date();
     await materializeRecurringTasks(workspaceId, dateKey, now).catch(error => console.error('Recurring reminder task sync error:', error.message));
@@ -93,6 +94,21 @@ export const syncUpcomingReminders = async (workspaceId, userId, dateKey) => {
     ]);
 
     const reminders = [];
+    const anniversaryKey = dateKeyInZone(workspace?.anniversaryDate);
+    const milestoneDay = dateKeyInZone(recurrenceReferenceDate(dateKey, now));
+    const milestone = workspace?.members?.length === 2 && relationshipCalendar(anniversaryKey, milestoneDay)?.celebrationMonths;
+    if (milestone) {
+      for (const member of workspace.members) {
+        const recipient = String(member);
+        reminders.push({
+          workspaceId, recipient, type: 'anniversary_reminder',
+          title: 'Happy ' + milestoneLabel(milestone) + '!',
+          message: 'Celebrate another milestone together. ❤️',
+          entityType: 'workspace', entityId: workspaceId, link: '/dashboard',
+          dedupeKey: `anniversary:${workspaceId}:${recipient}:${milestoneDay}`,
+        });
+      }
+    }
     for (const task of dueTasks) {
       const dueKey = new Date(task.dueDate).toISOString().slice(0, 10);
       const whenLabel = dueKey === todayKey ? 'today' : 'tomorrow';
@@ -123,7 +139,7 @@ export const syncUpcomingReminders = async (workspaceId, userId, dateKey) => {
       });
     }
     if (!reminders.length) return;
-    const existing = await Notification.find({ workspaceId, recipient: userId, dedupeKey: { $in: reminders.map(r => r.dedupeKey) } }, 'dedupeKey').lean();
+    const existing = await Notification.find({ workspaceId, dedupeKey: { $in: reminders.map(r => r.dedupeKey) } }, 'dedupeKey').lean();
     const keys = new Set(existing.map(n => n.dedupeKey));
     // Dedupe key's existing unique index still handles concurrent GET requests.
     await Promise.all(reminders.filter(r => !keys.has(r.dedupeKey)).map(createNotification));

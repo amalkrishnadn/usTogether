@@ -20,6 +20,7 @@ import {
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import TaskModal from '../components/TaskModal';
+import RelationshipTimeline from '../components/RelationshipTimeline';
 import { SkeletonBlock } from '../components/LoadingSkeleton';
 import { useAuth } from '../hooks/useAuth';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -263,6 +264,8 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+
+      <RelationshipTimeline />
 
       {/* Partner invite banner if only 1 member */}
       {!partner && (

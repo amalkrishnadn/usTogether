@@ -15,6 +15,7 @@ import InstallAppCard from '../components/InstallAppCard';
 import PushSettings from '../components/PushSettings';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { formatShortDate } from '../utils/dateUtils';
+import { dateKeyInZone } from '../utils/relationshipCalendar';
 import { getErrorMessage } from '../services/AxiosConfig';
 
 export default function Settings() {
@@ -130,11 +131,13 @@ export default function Settings() {
                 htmlFor="ws-anniversary"
                 className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted"
               >
-                Special date / anniversary
+                Relationship start date / anniversary
               </label>
               <input
                 id="ws-anniversary"
                 type="date"
+                min="1900-01-01"
+                max={dateKeyInZone(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone)}
                 value={form.anniversaryDate}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, anniversaryDate: e.target.value }))

@@ -6,6 +6,7 @@ import {
 } from '../utils/generateToken.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
 import { createActivity } from '../utils/createActivity.js';
+import { emitWorkspaceEvent } from '../utils/workspaceHelpers.js';
 
 export const formatWorkspace = (workspace) => {
   if (!workspace) return null;
@@ -103,6 +104,7 @@ export const registerUser = async (req, res, next) => {
           },
           {
             $push: { members: user._id },
+            $set: { pairJoinedAt: new Date() },
             $unset: { inviteCode: '', inviteCodeExpiresAt: '' },
           },
           { new: true }
@@ -124,6 +126,7 @@ export const registerUser = async (req, res, next) => {
       user.workspaceId = joinedWorkspace._id;
       await user.save();
       workspace = formatWorkspace(joinedWorkspace);
+      emitWorkspaceEvent(joinedWorkspace._id, 'workspace:changed');
 
       await createActivity({
         workspaceId: joinedWorkspace._id, members: joinedWorkspace.members,

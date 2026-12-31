@@ -4,6 +4,8 @@ import { generateInviteCode } from '../utils/generateInviteCode.js';
 import { handleValidationErrors } from '../utils/validateRequest.js';
 import { createActivity } from '../utils/createActivity.js';
 import { formatWorkspace } from './authController.js';
+import { emitWorkspaceEvent } from '../utils/workspaceHelpers.js';
+import { resolveRelationship } from '../utils/relationshipService.js';
 
 const INVITE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -125,6 +127,7 @@ export const joinWorkspace = async (req, res, next) => {
       },
       {
         $push: { members: req.user._id },
+        $set: { pairJoinedAt: new Date() },
         $unset: { inviteCode: '', inviteCodeExpiresAt: '' },
       },
       { new: true }
@@ -142,6 +145,7 @@ export const joinWorkspace = async (req, res, next) => {
       workspaceId: updatedWorkspace._id,
     });
 
+    emitWorkspaceEvent(updatedWorkspace._id, 'workspace:changed');
     await createActivity({
       workspaceId: updatedWorkspace._id, members: updatedWorkspace.members,
       actor: req.user._id,
@@ -181,6 +185,14 @@ export const getWorkspace = async (req, res, next) => {
   }
 };
 
+// @desc Read the shared relationship date without modifying existing records
+export const getRelationship = async (req, res, next) => {
+  try {
+    const zone = typeof req.query.timeZone === 'string' ? req.query.timeZone.slice(0, 80) : 'UTC';
+    return res.json({ success: true, relationship: await resolveRelationship(req.workspace, zone) });
+  } catch (error) { next(error); }
+};
+
 // @desc    Update shared workspace details (equal permissions for both members)
 // @route   PUT /api/workspace
 // @access  Private (Workspace member)
@@ -199,6 +211,7 @@ export const updateWorkspace = async (req, res, next) => {
 
     const changed = req.workspace.isModified();
     await req.workspace.save();
+    if (changed) emitWorkspaceEvent(req.workspaceId, 'workspace:changed');
     if (changed) await createActivity({
       workspaceId: req.workspaceId, members: req.workspace.members, actor: req.user._id, action: 'updated',
       entityType: 'workspace', entityId: req.workspaceId, entityTitle: req.workspace.name,

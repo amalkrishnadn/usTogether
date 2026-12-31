@@ -56,8 +56,11 @@ export function useNotifications(user, socket) {
     const onFocus = () => { if (document.visibilityState === 'visible') scheduleRefresh(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
+    let lastDay = new Date().toDateString();
     const fallback = setInterval(() => {
-      if (document.visibilityState === 'visible' && !socketRef.current?.connected) scheduleRefresh();
+      const day = new Date().toDateString();
+      if (document.visibilityState === 'visible' && (day !== lastDay || !socketRef.current?.connected)) scheduleRefresh();
+      if (document.visibilityState === 'visible') lastDay = day;
     }, 60000);
     return () => {
       clearTimeout(refreshTimer.current);
