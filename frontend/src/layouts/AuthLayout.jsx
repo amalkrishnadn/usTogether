@@ -1,6 +1,7 @@
 import { Heart } from 'lucide-react';
 import BrandMark from '../components/BrandMark';
 import NewYearWelcome from '../components/NewYearWelcome';
+import InstallAppCard from '../components/InstallAppCard';
 
 export default function AuthLayout({ title, subtitle, children }) {
   return (
@@ -46,6 +47,7 @@ export default function AuthLayout({ title, subtitle, children }) {
             </div>
             {children}
           </div>
+          <InstallAppCard compact />
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
+import InstallAppCard from '../components/InstallAppCard';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { formatShortDate } from '../utils/dateUtils';
 import { getErrorMessage } from '../services/AxiosConfig';
@@ -90,6 +91,7 @@ export default function Settings() {
 
   return (
     <div className="space-y-6 max-w-4xl">
+      <InstallAppCard />
       {/* Workspace Details */}
       <section className="card-base p-6 sm:p-8">
         <div className="mb-6">
