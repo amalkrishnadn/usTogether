@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarHeart, Heart, Pencil, Sparkles, X } from 'lucide-react';
+import { CalendarHeart, Heart, Sparkles, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -23,7 +23,7 @@ export default function RelationshipTimeline() {
   const [error, setError] = useState('');
   const [unavailable, setUnavailable] = useState(false);
   const dlg = useRef(null);
-  const editButton = useRef(null);
+  const timeline = useRef(null);
   const request = useRef(0);
   const prompted = useRef(new Set());
   const scope = workspace?._id && user?._id ? `${workspace._id}:${user._id}` : null;
@@ -82,7 +82,8 @@ export default function RelationshipTimeline() {
     if (saving) return;
     try { if (promptKey) localStorage.setItem(promptKey, 'seen'); } catch { /* optional */ }
     setOpen(false);
-    editButton.current?.focus();
+    // Native dialog restores focus; the card is a stable fallback.
+    requestAnimationFrame(() => timeline.current?.focus({ preventScroll: true }));
   }
 
   async function save(e) {
@@ -109,11 +110,10 @@ export default function RelationshipTimeline() {
   const celebration = stats?.celebrationMonths;
   const source = relationship.confirmed ? 'Your relationship start date' : relationship.source === 'estimated' ? 'Estimated from your workspace history' : 'The day you both joined UsTogether';
   return (
-    <section id="relationship-timeline" aria-label="Relationship timeline" className="relative overflow-hidden rounded-3xl border border-blush/50 bg-gradient-to-br from-[#fff9f5] via-[#fceeed] to-[#f7f2e9] p-5 shadow-soft sm:p-7">
+    <section id="relationship-timeline" ref={timeline} tabIndex={-1} aria-label="Relationship timeline" className="relative overflow-hidden rounded-3xl border border-blush/50 bg-gradient-to-br from-[#fff9f5] via-[#fceeed] to-[#f7f2e9] p-5 shadow-soft sm:p-7">
       <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 h-52 w-52 rounded-full border-[24px] border-white/45" />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#995961]"><Heart className="h-4 w-4 fill-[#d9a8ae]" /> Our story</span>
-        <button ref={editButton} type="button" className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-xs" onClick={() => edit(relationship.dateKey)}><Pencil className="h-3.5 w-3.5" /> Edit date</button>
       </div>
       <div className="relative mt-4 grid gap-4 md:grid-cols-[1.2fr_1fr] md:items-center">
         <div className="min-w-0">
@@ -121,8 +121,8 @@ export default function RelationshipTimeline() {
             <p className="text-xs font-medium text-muted">Day {stats.elapsedDays + 1} of your story</p>
             <h2 className="mt-1 font-serif text-4xl leading-tight text-ink sm:text-5xl" aria-label={`${stats.elapsedDays} days together`}><span className="tabular-nums">{stats.elapsedDays.toLocaleString()}</span> <span className="text-2xl sm:text-3xl">days together</span></h2>
             <p className="mt-2 text-sm text-muted">{source}: <strong className="font-medium text-ink">{displayDate(relationship.dateKey)}</strong></p>
-            {!relationship.confirmed && <p className="mt-2 text-xs leading-relaxed text-[#995961]">Set or confirm your actual relationship date to personalize the counter and anniversary alerts.</p>}
-          </> : <><h2 className="font-serif text-3xl text-ink">Your story starts here</h2><p className="mt-2 text-sm text-muted">Choose a relationship date to start your timeline.</p></>}
+            {!relationship.confirmed && <p className="mt-2 text-xs leading-relaxed text-[#995961]">Confirm your relationship date in Settings to personalize the counter and anniversary alerts.</p>}
+          </> : <><h2 className="font-serif text-3xl text-ink">Your story starts here</h2><p className="mt-2 text-sm text-muted">Choose a relationship date in Settings to start your timeline.</p></>}
         </div>
         {stats && <div className="grid min-w-0 grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-2">
           <div className="rounded-2xl border border-white bg-white/70 p-3.5"><CalendarHeart className="mb-1 h-4 w-4 text-[#995961]" /><p className="text-[10px] uppercase tracking-wider text-muted">Next monthly</p><p className="mt-1 font-serif text-lg leading-tight text-ink">{stats.nextMonthly.months} {stats.nextMonthly.months === 1 ? 'month' : 'months'}</p><p className="mt-1 text-xs text-muted">{displayDate(stats.nextMonthly.dateKey)}</p><p className="mt-1.5 text-xs font-semibold text-[#995961]">{countdown(stats.nextMonthly.days)}</p></div>

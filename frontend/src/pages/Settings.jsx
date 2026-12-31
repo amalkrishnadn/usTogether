@@ -40,7 +40,9 @@ export default function Settings() {
           : '',
       });
     }
-  }, [workspace]);
+  // A socket refresh may replace the workspace object with identical data.
+  // Do not overwrite an in-progress date edit on those harmless refreshes.
+  }, [workspace?._id, workspace?.name, workspace?.description, workspace?.anniversaryDate]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -51,11 +53,11 @@ export default function Settings() {
 
     setSaving(true);
     try {
-      await updateWorkspace({
-        name: form.name.trim(),
-        description: form.description.trim(),
-        anniversaryDate: form.anniversaryDate || null,
-      });
+      const payload = {};
+      if (form.name.trim() !== (workspace?.name || '')) payload.name = form.name.trim();
+      if (form.description.trim() !== (workspace?.description || '')) payload.description = form.description.trim();
+      if ((form.anniversaryDate || null) !== dateKeyInZone(workspace?.anniversaryDate)) payload.anniversaryDate = form.anniversaryDate || null;
+      if (Object.keys(payload).length) await updateWorkspace(payload);
       toast.success('Workspace settings saved');
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update workspace'));
@@ -144,6 +146,7 @@ export default function Settings() {
                 }
                 className="input-field"
               />
+              <p className="mt-1.5 text-xs text-muted">Both partners share this date. It updates the Our Story counter and anniversary reminders.</p>
             </div>
           </div>
 
