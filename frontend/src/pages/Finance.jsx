@@ -183,6 +183,9 @@ function FinanceTracker({ mode, ownerId, ownerName }) {
     return () => { clearInterval(interval); clearTimeout(timer); socket?.off(eventName, onChange); socket?.off('connect', schedule); window.removeEventListener('focus', schedule); };
   }, [socket, refresh, personal, ownerId]);
   const current = data?.month === month && data?.page === page ? data : null;
+  useEffect(() => {
+    if (current && page > 1 && !current.expenses.length) setPage(p => p - 1);
+  }, [current, page]);
   const budget = current?.budget;
   const spent = current?.spentPaise || 0;
   const savings = current?.goals || [];

@@ -1,19 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Loader2, X } from 'lucide-react';
 
 function SlideModal({ isOpen, title, subtitle, saving, onClose, formId, submitLabel, children }) {
+  const dialogRef = useDialogFocus(isOpen, onClose, saving);
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 !m-0 z-50 flex justify-end">
       <div
         className="fixed inset-0 bg-ink/30 backdrop-blur-[1px]"
         onClick={saving ? undefined : onClose}
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-label={title}
         className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-sand bg-surface shadow-elevated"
       >
         <div className="flex items-center justify-between border-b border-sand px-6 py-5">
@@ -32,7 +37,7 @@ function SlideModal({ isOpen, title, subtitle, saving, onClose, formId, submitLa
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">{children}</div>
 
         <div className="flex items-center justify-end gap-3 border-t border-sand bg-linen/50 px-6 py-4">
           <button
@@ -61,7 +66,7 @@ function SlideModal({ isOpen, title, subtitle, saving, onClose, formId, submitLa
 export function NoteModal({ isOpen, note, saving, onClose, onSave }) {
   const [form, setForm] = useState({ title: '', content: '', pinned: false });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setForm({
       title: note?.title || '',
@@ -92,25 +97,24 @@ export function NoteModal({ isOpen, note, saving, onClose, onSave }) {
     >
       <form id="note-modal-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-1" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Title
           </label>
-          <input
+          <input id="space-field-1"
             type="text"
             value={form.title}
             onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
             placeholder="e.g. Weekend recipe ideas"
             className="input-field"
-            autoFocus
             required
           />
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-2" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Note content
           </label>
-          <textarea
+          <textarea id="space-field-2"
             rows={8}
             value={form.content}
             onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
@@ -119,7 +123,7 @@ export function NoteModal({ isOpen, note, saving, onClose, onSave }) {
           />
         </div>
 
-        <label className="flex items-center gap-2.5 text-sm text-ink cursor-pointer">
+        <label htmlFor="space-field-3" className="flex items-center gap-2.5 text-sm text-ink cursor-pointer">
           <input
             type="checkbox"
             checked={form.pinned}
@@ -143,7 +147,7 @@ export function BucketModal({ isOpen, item, saving, onClose, onSave }) {
     location: '',
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setForm({
       title: item?.title || '',
@@ -179,23 +183,22 @@ export function BucketModal({ isOpen, item, saving, onClose, onSave }) {
           <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Dream or experience
           </label>
-          <input
+          <input id="space-field-3"
             type="text"
             value={form.title}
             onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
             placeholder="e.g. Watch the sunrise in Cappadocia"
             className="input-field"
-            autoFocus
             required
           />
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+            <label htmlFor="space-field-4" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Category
             </label>
-            <select
+            <select id="space-field-4"
               value={form.category}
               onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
               className="input-field"
@@ -208,10 +211,10 @@ export function BucketModal({ isOpen, item, saving, onClose, onSave }) {
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+            <label htmlFor="space-field-5" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Location (optional)
             </label>
-            <input
+            <input id="space-field-5"
               type="text"
               value={form.location}
               onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
@@ -222,10 +225,10 @@ export function BucketModal({ isOpen, item, saving, onClose, onSave }) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-6" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Notes (optional)
           </label>
-          <textarea
+          <textarea id="space-field-6"
             rows={3}
             value={form.description}
             onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
@@ -247,7 +250,7 @@ export function WishlistModal({ isOpen, item, saving, onClose, onSave }) {
     estimatedPrice: '',
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setForm({
       title: item?.title || '',
@@ -282,26 +285,25 @@ export function WishlistModal({ isOpen, item, saving, onClose, onSave }) {
     >
       <form id="wishlist-modal-form" onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-7" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Item or experience
           </label>
-          <input
+          <input id="space-field-7"
             type="text"
             value={form.title}
             onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
             placeholder="e.g. Pour-over coffee kettle"
             className="input-field"
-            autoFocus
             required
           />
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+            <label htmlFor="space-field-8" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Type
             </label>
-            <select
+            <select id="space-field-8"
               value={form.kind}
               onChange={(e) => setForm((p) => ({ ...p, kind: e.target.value }))}
               className="input-field"
@@ -311,10 +313,10 @@ export function WishlistModal({ isOpen, item, saving, onClose, onSave }) {
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+            <label htmlFor="space-field-9" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
               Price note (optional)
             </label>
-            <input
+            <input id="space-field-9"
               type="text"
               value={form.estimatedPrice}
               onChange={(e) =>
@@ -327,10 +329,10 @@ export function WishlistModal({ isOpen, item, saving, onClose, onSave }) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-10" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Link (optional)
           </label>
-          <input
+          <input id="space-field-10"
             type="url"
             value={form.link}
             onChange={(e) => setForm((p) => ({ ...p, link: e.target.value }))}
@@ -340,10 +342,10 @@ export function WishlistModal({ isOpen, item, saving, onClose, onSave }) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
+          <label htmlFor="space-field-11" className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-muted">
             Description (optional)
           </label>
-          <textarea
+          <textarea id="space-field-11"
             rows={3}
             value={form.description}
             onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}

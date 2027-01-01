@@ -1,7 +1,17 @@
 import { X } from 'lucide-react';
+import { useEffect } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import Sidebar from './Sidebar';
 
 export default function Navbar({ isOpen, onClose }) {
+  const dialogRef = useDialogFocus(isOpen, onClose, false, 'button');
+  useEffect(() => {
+    if (!isOpen) return;
+    const media = window.matchMedia('(min-width: 1024px)');
+    const resize = () => { if (media.matches) onClose(); };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, [isOpen, onClose]);
   if (!isOpen) return null;
 
   return (
@@ -11,7 +21,7 @@ export default function Navbar({ isOpen, onClose }) {
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 flex h-full w-64 flex-col bg-surface shadow-elevated">
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Navigation menu" className="relative z-10 flex h-full w-64 max-w-[90vw] flex-col bg-surface shadow-elevated">
         <button
           type="button"
           onClick={onClose}

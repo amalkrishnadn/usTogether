@@ -19,7 +19,7 @@ export default class ErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-linen flex items-center justify-center p-6">
+        <main className="min-h-screen bg-linen flex items-center justify-center p-6">
           <div className="w-full max-w-md card-base p-8 text-center shadow-card">
             <div className="mb-6 flex justify-center">
               <BrandMark size="md" />
@@ -40,7 +40,7 @@ export default class ErrorBoundary extends Component {
               Reload UsTogether
             </button>
           </div>
-        </div>
+        </main>
       );
     }
 

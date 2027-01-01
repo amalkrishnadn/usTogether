@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   addDays,
@@ -80,7 +80,9 @@ export default function Calendar() {
     return days;
   }, [visibleRange]);
 
+  const readVersion = useRef(0);
   const fetchCalendarData = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
       const [evRes, taskRes] = await Promise.all([
         EventAPI.getEvents({
@@ -90,17 +92,19 @@ export default function Calendar() {
         }),
         TaskAPI.getTasks({ sort: 'dueDate_asc' }),
       ]);
+      if (version !== readVersion.current) return;
       setEvents(evRes.events || []);
       setTasks((taskRes.tasks || []).filter((t) => Boolean(t.dueDate)));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load calendar'));
+      if (version === readVersion.current) toast.error(getErrorMessage(err, 'Could not load calendar'));
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   }, [visibleRange, categoryFilter]);
 
   useEffect(() => {
     fetchCalendarData();
+    return () => { readVersion.current++; };
   }, [fetchCalendarData]);
 
   useEffect(() => {
@@ -269,7 +273,7 @@ export default function Calendar() {
         </div>
 
         {/* Period navigation */}
-        <div className="mt-5 flex items-center justify-between border-t border-sand/70 pt-4">
+        <div className="mt-5 flex flex-wrap gap-3 items-center justify-between border-t border-sand/70 pt-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -330,17 +334,17 @@ export default function Calendar() {
                     key={day.toISOString()}
                     type="button"
                     onClick={() => setSelectedDate(day)}
-                    className={`group flex flex-col items-start border-b border-r border-sand/70 p-2 text-left transition-colors ${
+                    className={`group min-w-0 flex flex-col items-start border-b border-r border-sand/70 p-1 sm:p-2 text-left transition-colors ${
                       viewMode === 'week' ? 'min-h-[150px]' : 'min-h-[96px] sm:min-h-[110px]'
                     } ${
                       isSelected
                         ? 'bg-taupe-light/45'
                         : inMonth
                         ? 'bg-surface hover:bg-linen/60'
-                        : 'bg-linen/40 text-muted/60 hover:bg-linen/70'
+                        : 'bg-linen/40 text-muted hover:bg-linen/70'
                     }`}
                   >
-                    <div className="flex w-full items-center justify-between">
+                    <div className="flex flex-wrap w-full items-center justify-between">
                       <span
                         className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium ${
                           isToday
@@ -349,7 +353,7 @@ export default function Calendar() {
                             ? 'bg-ink text-white'
                             : inMonth
                             ? 'text-ink'
-                            : 'text-muted/60'
+                            : 'text-muted'
                         }`}
                       >
                         {format(day, 'd')}
@@ -401,7 +405,7 @@ export default function Calendar() {
           {/* Selected Day Agenda */}
           <section className="space-y-4">
             <div className="card-base p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap gap-2 items-center justify-between">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wider text-muted">
                     Selected Day
@@ -454,7 +458,7 @@ export default function Calendar() {
 
                 {selectedDayItems.dayTasks.length > 0 && (
                   <div className="card-base p-4 space-y-2.5">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap gap-2 items-center justify-between">
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
                         <CheckSquare className="h-3.5 w-3.5 text-taupe-dark" />
                         Task Deadlines

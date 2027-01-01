@@ -12,7 +12,7 @@ function SessionLoading({ failed, retry }) {
   }, []);
   if (!slow && !failed) return <PageLoadingSkeleton />;
   return (
-    <div className="min-h-screen flex items-center justify-center bg-linen p-6">
+    <main className="min-h-screen flex items-center justify-center bg-linen p-6">
       <div className="w-full max-w-sm space-y-4">
         <NewYearWelcome compact />
         <div className="card-base p-8 text-center" role="status">
@@ -23,7 +23,7 @@ function SessionLoading({ failed, retry }) {
           {failed && <button className="btn-primary mt-5" onClick={retry}>Try again</button>}
         </div>
       </div>
-    </div>
+    </main>
   );
 }
 

@@ -50,7 +50,7 @@ export const markNotificationRead = async (req, res, next) => {
         recipient: req.user._id,
       },
       { $set: { isRead: true } },
-      { new: true }
+      { returnDocument: 'after' }
     ).populate('actor', 'name email avatar');
 
     if (!notification) {
@@ -103,7 +103,7 @@ export const deleteNotification = async (req, res, next) => {
     // Keep a hidden dedupe record so a dismissed anniversary alert cannot reappear.
     const deleted = await Notification.findOneAndUpdate(
       { ...filter, type: 'anniversary_reminder', dismissedAt: { $exists: false } },
-      { $set: { dismissedAt: new Date(), isRead: true } }, { new: true }
+      { $set: { dismissedAt: new Date(), isRead: true } }, { returnDocument: 'after' }
     ) || await Notification.findOneAndDelete({ ...filter, type: { $ne: 'anniversary_reminder' } });
 
     if (!deleted) {

@@ -5,7 +5,7 @@ import InstallAppCard from '../components/InstallAppCard';
 
 export default function AuthLayout({ title, subtitle, children }) {
   return (
-    <div className="min-h-screen bg-linen flex flex-col lg:flex-row">
+    <main className="min-h-screen bg-linen flex flex-col lg:flex-row">
       {/* Editorial left panel on desktop */}
       <div className="hidden lg:flex lg:w-[44%] flex-col justify-between border-r border-sand bg-surface p-12">
         <BrandMark size="lg" />
@@ -50,6 +50,6 @@ export default function AuthLayout({ title, subtitle, children }) {
           <InstallAppCard compact />
         </div>
       </div>
-    </div>
+    </main>
   );
 }

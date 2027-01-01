@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Calendar, Loader2, Users, X } from 'lucide-react';
 import Avatar from './Avatar';
 import {
@@ -41,7 +42,7 @@ export default function TaskModal({
   });
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setError('');
     if (task) {
@@ -70,6 +71,7 @@ export default function TaskModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, task]);
 
+  const dialogRef = useDialogFocus(isOpen, onClose, saving);
   if (!isOpen) return null;
 
   const resolveAssignedTo = (scope) => {
@@ -164,7 +166,7 @@ export default function TaskModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 !m-0 z-50 flex justify-end">
       <div
         className="fixed inset-0 bg-ink/30 backdrop-blur-[1px]"
         onClick={saving ? undefined : onClose}
@@ -172,6 +174,8 @@ export default function TaskModal({
       />
 
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={isEditing ? 'Edit task' : 'Create task'}
@@ -198,7 +202,7 @@ export default function TaskModal({
         <form
           id="task-modal-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-5 overflow-y-auto px-6 py-6"
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6"
         >
           {error && (
             <div className="rounded-xl border border-blush/60 bg-blush-light px-4 py-3 text-sm text-ink">
@@ -224,7 +228,6 @@ export default function TaskModal({
                 setForm((p) => ({ ...p, title: e.target.value }));
               }}
               className="input-field"
-              autoFocus
               required
             />
           </div>

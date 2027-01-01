@@ -8,17 +8,17 @@ export default {
         surface: '#FFFFFF',
         sand: '#E9E2D7',
         taupe: {
-          DEFAULT: '#B69C7C',
-          dark: '#9D8363',
+          DEFAULT: '#856A48',
+          dark: '#715638',
           light: '#EFE9DF',
         },
         blush: {
           DEFAULT: '#D9A8AE',
-          dark: '#C58C94',
+          dark: '#995963',
           light: '#F8ECEE',
         },
         ink: '#34342F',
-        muted: '#858078',
+        muted: '#6D675F',
       },
       fontFamily: {
         serif: ['"DM Serif Display"', 'Georgia', 'serif'],

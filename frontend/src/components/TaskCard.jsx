@@ -50,7 +50,7 @@ export default function TaskCard({
   return (
     <article
       className={`card-interactive p-4 sm:p-5 ${
-        isCompleted ? 'opacity-80 bg-surface/85' : ''
+        isCompleted ? 'bg-linen/60' : ''
       }`}
     >
       <div className="flex items-start gap-3.5">

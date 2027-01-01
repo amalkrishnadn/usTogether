@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Flame, Plus, Target } from 'lucide-react';
@@ -29,19 +29,23 @@ export default function Habits() {
 
   const todayKey = format(new Date(), 'yyyy-MM-dd');
 
+  const readVersion = useRef(0);
   const fetchHabits = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
       const data = await HabitAPI.getHabits(todayKey);
+      if (version !== readVersion.current) return;
       setHabits(data.habits || []);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load habits'));
+      if (version === readVersion.current) toast.error(getErrorMessage(err, 'Could not load habits'));
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   }, [todayKey]);
 
   useEffect(() => {
     fetchHabits();
+    return () => { readVersion.current++; };
   }, [fetchHabits]);
 
   useEffect(() => {

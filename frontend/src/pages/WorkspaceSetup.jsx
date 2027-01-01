@@ -78,7 +78,7 @@ export default function WorkspaceSetup() {
   };
 
   return (
-    <div className="min-h-screen bg-linen px-4 py-8 sm:px-6">
+    <main className="min-h-screen bg-linen px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center justify-between">
           <BrandMark />
@@ -256,6 +256,6 @@ export default function WorkspaceSetup() {
           )}
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -28,6 +28,7 @@ import { NoteAPI } from '../services/NoteAPI';
 import { BucketAPI, WishlistAPI } from '../services/SpaceAPI';
 import { getErrorMessage } from '../services/AxiosConfig';
 import { formatShortDate } from '../utils/dateUtils';
+import { applySpaceChange } from '../utils/spaceCollection';
 
 const SPACE_TABS = [
   { key: 'notes', label: 'Shared Notes', icon: StickyNote },
@@ -57,46 +58,54 @@ export default function OurSpace() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const activeRead = useRef(null);
+  const deletedIds = useRef(new Set());
+  const applyChange = useCallback((kind, item, deleted = false) => {
+    if (!item?._id) return;
+    const id = kind + ':' + item._id;
+    if (deleted) deletedIds.current.add(id);
+    else if (deletedIds.current.has(id)) return;
+    activeRead.current?.changes.push([kind, item, deleted]);
+    const setter = kind === 'note' ? setNotes : kind === 'bucket' ? setBucketItems : setWishlistItems;
+    setter(prev => applySpaceChange(prev, item, kind, deleted));
+  }, []);
   const fetchAllSpaceData = useCallback(async () => {
+    if (activeRead.current) { activeRead.current.dirty = true; return; }
+    const read = { changes: [], dirty: false };
+    activeRead.current = read;
     try {
       const [notesRes, bucketRes, wishlistRes] = await Promise.all([
-        NoteAPI.getNotes(),
-        BucketAPI.getItems(),
-        WishlistAPI.getItems(),
+        NoteAPI.getNotes(), BucketAPI.getItems(), WishlistAPI.getItems(),
       ]);
-      setNotes(notesRes.notes || []);
-      setBucketItems(bucketRes.items || []);
-      setWishlistItems(wishlistRes.items || []);
+      if (activeRead.current !== read) return;
+      const merge = (items, kind) => read.changes.filter(([k]) => k === kind).reduce((list, [,item,deleted]) => applySpaceChange(list,item,kind,deleted), items.filter(item => !deletedIds.current.has(kind + ':' + item._id)));
+      setNotes(merge(notesRes.notes || [], 'note'));
+      setBucketItems(merge(bucketRes.items || [], 'bucket'));
+      setWishlistItems(merge(wishlistRes.items || [], 'wishlist'));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load Our Space'));
+      if (activeRead.current === read) toast.error(getErrorMessage(err, 'Could not load Our Space'));
     } finally {
-      setLoading(false);
+      if (activeRead.current === read) {
+        activeRead.current = null; setLoading(false);
+        if (read.dirty) fetchAllSpaceData();
+      }
     }
   }, []);
 
   useEffect(() => {
     fetchAllSpaceData();
+    const onFocus = () => { if (!document.hidden) fetchAllSpaceData(); };
+    window.addEventListener('focus', onFocus);
+    const interval = setInterval(() => { if (!document.hidden) fetchAllSpaceData(); }, 60000);
+    return () => { activeRead.current = null; window.removeEventListener('focus', onFocus); clearInterval(interval); };
   }, [fetchAllSpaceData]);
-
   useEffect(() => {
-    if (!socket) return undefined;
-    const sync = () => fetchAllSpaceData();
-    const events = [
-      'note:created',
-      'note:updated',
-      'note:deleted',
-      'bucket:created',
-      'bucket:updated',
-      'bucket:deleted',
-      'wishlist:created',
-      'wishlist:updated',
-      'wishlist:deleted',
-    ];
-    events.forEach((ev) => socket.on(ev, sync));
-    return () => {
-      events.forEach((ev) => socket.off(ev, sync));
-    };
-  }, [socket, fetchAllSpaceData]);
+    if (!socket) return;
+    const bindings = ['note','bucket','wishlist'].flatMap(kind => ['created','updated','deleted'].map(action => [kind + ':' + action, item => applyChange(kind, item, action === 'deleted')]));
+    bindings.forEach(([event,handler]) => socket.on(event,handler));
+    socket.on('connect',fetchAllSpaceData);
+    return () => { bindings.forEach(([event,handler]) => socket.off(event,handler)); socket.off('connect',fetchAllSpaceData); };
+  }, [socket, fetchAllSpaceData, applyChange]);
 
   const bucketStats = useMemo(() => {
     const completed = bucketItems.filter((i) => i.completed).length;
@@ -123,14 +132,13 @@ export default function OurSpace() {
     setSaving(true);
     try {
       if (noteModal.item?._id) {
-        await NoteAPI.updateNote(noteModal.item._id, payload);
+        applyChange('note', (await NoteAPI.updateNote(noteModal.item._id, payload)).note);
         toast.success('Note updated');
       } else {
-        await NoteAPI.createNote(payload);
+        applyChange('note', (await NoteAPI.createNote(payload)).note);
         toast.success('Note created');
       }
       setNoteModal({ open: false, item: null });
-      await fetchAllSpaceData();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not save note'));
     } finally {
@@ -140,8 +148,7 @@ export default function OurSpace() {
 
   const handleTogglePinNote = async (note) => {
     try {
-      await NoteAPI.updateNote(note._id, { pinned: !note.pinned });
-      await fetchAllSpaceData();
+      applyChange('note', (await NoteAPI.updateNote(note._id, { pinned: !note.pinned })).note);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update note'));
     }
@@ -151,14 +158,13 @@ export default function OurSpace() {
     setSaving(true);
     try {
       if (bucketModal.item?._id) {
-        await BucketAPI.updateItem(bucketModal.item._id, payload);
+        applyChange('bucket', (await BucketAPI.updateItem(bucketModal.item._id, payload)).item);
         toast.success('Bucket list updated');
       } else {
-        await BucketAPI.createItem(payload);
+        applyChange('bucket', (await BucketAPI.createItem(payload)).item);
         toast.success('Added to bucket list');
       }
       setBucketModal({ open: false, item: null });
-      await fetchAllSpaceData();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not save bucket list item'));
     } finally {
@@ -168,11 +174,10 @@ export default function OurSpace() {
 
   const handleToggleBucketComplete = async (item) => {
     try {
-      await BucketAPI.updateItem(item._id, { completed: !item.completed });
+      applyChange('bucket', (await BucketAPI.updateItem(item._id, { completed: !item.completed })).item);
       toast.success(
         !item.completed ? 'Checked off your bucket list!' : 'Moved back to pending'
       );
-      await fetchAllSpaceData();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update item'));
     }
@@ -182,14 +187,13 @@ export default function OurSpace() {
     setSaving(true);
     try {
       if (wishlistModal.item?._id) {
-        await WishlistAPI.updateItem(wishlistModal.item._id, payload);
+        applyChange('wishlist', (await WishlistAPI.updateItem(wishlistModal.item._id, payload)).item);
         toast.success('Wishlist updated');
       } else {
-        await WishlistAPI.createItem(payload);
+        applyChange('wishlist', (await WishlistAPI.createItem(payload)).item);
         toast.success('Added to wishlist');
       }
       setWishlistModal({ open: false, item: null });
-      await fetchAllSpaceData();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not save wishlist item'));
     } finally {
@@ -199,8 +203,7 @@ export default function OurSpace() {
 
   const handleToggleWishlistAcquired = async (item) => {
     try {
-      await WishlistAPI.updateItem(item._id, { acquired: !item.acquired });
-      await fetchAllSpaceData();
+      applyChange('wishlist', (await WishlistAPI.updateItem(item._id, { acquired: !item.acquired })).item);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not update wishlist item'));
     }
@@ -214,9 +217,9 @@ export default function OurSpace() {
       if (kind === 'note') await NoteAPI.deleteNote(item._id);
       if (kind === 'bucket') await BucketAPI.deleteItem(item._id);
       if (kind === 'wishlist') await WishlistAPI.deleteItem(item._id);
+      applyChange(kind, item, true);
       toast.success('Removed');
       setDeleteTarget(null);
-      await fetchAllSpaceData();
     } catch (err) {
       toast.error(getErrorMessage(err, 'Could not delete item'));
     } finally {
@@ -431,7 +434,7 @@ export default function OurSpace() {
                     <article
                       key={item._id}
                       className={`card-interactive p-4 sm:p-5 ${
-                        item.completed ? 'opacity-80' : ''
+                        item.completed ? 'bg-linen/60' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -540,7 +543,7 @@ export default function OurSpace() {
                   <article
                     key={item._id}
                     className={`card-interactive p-5 ${
-                      item.acquired ? 'opacity-75' : ''
+                      item.acquired ? 'bg-linen/60' : ''
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">

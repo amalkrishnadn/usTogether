@@ -130,7 +130,7 @@ export const joinWorkspace = async (req, res, next) => {
         $set: { pairJoinedAt: new Date() },
         $unset: { inviteCode: '', inviteCodeExpiresAt: '' },
       },
-      { new: true }
+      { returnDocument: 'after' }
     ).populate('members', 'name email avatar bio');
 
     if (!updatedWorkspace) {

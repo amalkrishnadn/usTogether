@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
   Activity as ActivityIcon,
@@ -16,16 +16,7 @@ import {
   StickyNote,
   Target,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+
 import toast from 'react-hot-toast';
 import Avatar from '../components/Avatar';
 import EmptyState from '../components/EmptyState';
@@ -35,6 +26,8 @@ import { ActivityAPI } from '../services/ActivityAPI';
 import { DashboardAPI } from '../services/DashboardAPI';
 import { getErrorMessage } from '../services/AxiosConfig';
 import { formatRelativeTime } from '../utils/dateUtils';
+
+const WeeklyReport = lazy(() => import('../components/WeeklyReport'));
 
 const ENTITY_FILTERS = [
   { key: 'All', label: 'All' },
@@ -75,70 +68,82 @@ export default function Activity() {
   const [activities, setActivities] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(1);
+  const feedRequest = useRef(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadingFeed, setLoadingFeed] = useState(true);
 
   const [report, setReport] = useState(null);
   const [loadingReport, setLoadingReport] = useState(true);
+  const [reportError, setReportError] = useState(false);
+  const reportRequest = useRef(0);
 
   const todayKey = format(new Date(), 'yyyy-MM-dd');
 
   const fetchActivities = useCallback(
     async (pageNum = 1, append = false) => {
+      const request = ++feedRequest.current;
+      if (append) setLoadingMore(true);
       try {
         const data = await ActivityAPI.getActivities({
           entityType: entityFilter,
           page: pageNum,
           limit: 30,
         });
-        setActivities((prev) =>
-          append ? [...prev, ...(data.activities || [])] : data.activities || []
-        );
+        if (request !== feedRequest.current) return;
+        setActivities(prev => {
+          const combined = append ? [...prev, ...(data.activities || [])] : data.activities || [];
+          return [...new Map(combined.map(item => [item._id, item])).values()];
+        });
         setHasMore(Boolean(data.pagination?.hasMore));
         setPage(pageNum);
       } catch (err) {
-        toast.error(getErrorMessage(err, 'Could not load activity timeline'));
+        if (request === feedRequest.current) toast.error(getErrorMessage(err, 'Could not load activity timeline'));
       } finally {
-        setLoadingFeed(false);
+        if (request === feedRequest.current) { setLoadingFeed(false); setLoadingMore(false); }
       }
     },
     [entityFilter]
   );
 
   const fetchReport = useCallback(async () => {
+    const request = ++reportRequest.current;
     try {
       const data = await DashboardAPI.getWeeklyReport(todayKey);
-      setReport(data);
+      if (request !== reportRequest.current) return;
+      setReport(data); setReportError(false);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load weekly report'));
+      if (request === reportRequest.current) { setReportError(true); toast.error(getErrorMessage(err, 'Could not load weekly report')); }
     } finally {
-      setLoadingReport(false);
+      if (request === reportRequest.current) setLoadingReport(false);
     }
   }, [todayKey]);
 
   useEffect(() => {
     setLoadingFeed(true);
     fetchActivities(1, false);
+    return () => { feedRequest.current++; };
   }, [fetchActivities]);
 
   useEffect(() => {
-    fetchReport();
-  }, [fetchReport]);
+    if (activeTab === 'reports') fetchReport();
+    return () => { reportRequest.current++; };
+  }, [activeTab, fetchReport]);
 
   useEffect(() => {
     if (!socket) return undefined;
 
     const handleNewActivity = (act) => {
       if (entityFilter === 'All' || act.entityType === entityFilter) {
-        setActivities((prev) => [act, ...prev]);
+        setActivities((prev) => [act, ...prev.filter(item => item._id !== act._id)]);
       }
-      fetchReport();
+      if (activeTab === 'reports') fetchReport();
     };
 
     socket.on('activity:created', handleNewActivity);
     return () => {
       socket.off('activity:created', handleNewActivity);
     };
-  }, [socket, entityFilter, fetchReport]);
+  }, [socket, entityFilter, fetchReport, activeTab]);
 
   const summary = report?.summary || {
     weeklyTasksCompleted: 0,
@@ -167,11 +172,11 @@ export default function Activity() {
             </p>
           </div>
 
-          <div className="inline-flex rounded-2xl border border-sand bg-linen p-1 self-start sm:self-auto">
+          <div className="flex w-full sm:w-auto rounded-2xl border border-sand bg-linen p-1 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setActiveTab('timeline')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-medium transition-all ${
+              className={`inline-flex flex-1 min-w-0 justify-center items-center gap-1.5 rounded-xl px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'timeline'
                   ? 'bg-surface text-ink shadow-soft'
                   : 'text-muted hover:text-ink'
@@ -183,7 +188,7 @@ export default function Activity() {
             <button
               type="button"
               onClick={() => setActiveTab('reports')}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-medium transition-all ${
+              className={`inline-flex flex-1 min-w-0 justify-center items-center gap-1.5 rounded-xl px-2 sm:px-4 py-2 text-xs sm:text-sm font-medium transition-all ${
                 activeTab === 'reports'
                   ? 'bg-surface text-ink shadow-soft'
                   : 'text-muted hover:text-ink'
@@ -265,6 +270,7 @@ export default function Activity() {
                 <div className="flex justify-center p-4">
                   <button
                     type="button"
+                    disabled={loadingMore}
                     onClick={() => fetchActivities(page + 1, true)}
                     className="btn-secondary text-xs"
                   >
@@ -275,6 +281,8 @@ export default function Activity() {
             </section>
           )}
         </div>
+      ) : reportError && !report ? (
+        <section className="card-base p-5" role="alert"><p className="text-sm text-muted">Weekly reports could not load.</p><button className="btn-secondary mt-3" onClick={() => { setLoadingReport(true); setReportError(false); fetchReport(); }}>Try again</button></section>
       ) : loadingReport ? (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -286,235 +294,9 @@ export default function Activity() {
           <SkeletonBlock className="h-80 rounded-2xl" />
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Collaborative Summary Metrics */}
-          <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <div className="card-base p-5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                Completed This Week
-              </p>
-              <p className="mt-2 font-serif text-3xl text-ink">
-                {summary.weeklyTasksCompleted}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {summary.totalTasksCompleted} total completed
-              </p>
-            </div>
-
-            <div className="card-base p-5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                Pending & Overdue
-              </p>
-              <p className="mt-2 font-serif text-3xl text-ink">
-                {summary.pendingTasks}
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {summary.overdueTasks} overdue right now
-              </p>
-            </div>
-
-            <div className="card-base p-5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                Goals Progress
-              </p>
-              <p className="mt-2 font-serif text-3xl text-ink">
-                {summary.goalsAverageProgress}%
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {summary.completedGoals} of {summary.totalGoals} completed
-              </p>
-            </div>
-
-            <div className="card-base p-5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                Habit Completion Rate
-              </p>
-              <p className="mt-2 font-serif text-3xl text-ink">
-                {summary.habitCompletionRate}%
-              </p>
-              <p className="mt-1 text-xs text-muted">
-                {summary.weeklyHabitCheckIns} check-ins this week
-              </p>
-            </div>
-          </section>
-
-          {/* Charts Grid */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* 7-day collaborative momentum */}
-            <section className="card-base p-5 sm:p-6">
-              <div className="mb-4">
-                <h3 className="font-serif text-xl text-ink">
-                  Weekly Momentum Together
-                </h3>
-                <p className="text-xs text-muted">
-                  Daily completed tasks and habit check-ins over the past 7 days
-                </p>
-              </div>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={report?.dailyTrend || []}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="#E9E2D7"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="day"
-                      tick={{ fill: '#858078', fontSize: 12 }}
-                      axisLine={{ stroke: '#E9E2D7' }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      tick={{ fill: '#858078', fontSize: 12 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E9E2D7',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar
-                      dataKey="tasksCompleted"
-                      name="Tasks Completed"
-                      fill="#B69C7C"
-                      radius={[6, 6, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="habitCheckIns"
-                      name="Habit Check-ins"
-                      fill="#D9A8AE"
-                      radius={[6, 6, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-
-            {/* Partner contributions (collaborative framing) */}
-            <section className="card-base p-5 sm:p-6">
-              <div className="mb-4">
-                <h3 className="font-serif text-xl text-ink">
-                  Shared Contributions
-                </h3>
-                <p className="text-xs text-muted">
-                  Tasks completed together across your workspace
-                </p>
-              </div>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={report?.tasksByMember || []}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="#E9E2D7"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fill: '#858078', fontSize: 12 }}
-                      axisLine={{ stroke: '#E9E2D7' }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      tick={{ fill: '#858078', fontSize: 12 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E9E2D7',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar
-                      dataKey="completedThisWeek"
-                      name="This Week"
-                      fill="#B69C7C"
-                      radius={[6, 6, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="completedTotal"
-                      name="All Time"
-                      fill="#D9A8AE"
-                      radius={[6, 6, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-          </div>
-
-          {/* Goals progress chart */}
-          {(report?.goalBreakdown || []).length > 0 && (
-            <section className="card-base p-5 sm:p-6">
-              <div className="mb-4">
-                <h3 className="font-serif text-xl text-ink">
-                  Goals Progress Snapshot
-                </h3>
-                <p className="text-xs text-muted">
-                  Current completion percentages across your active and
-                  completed goals
-                </p>
-              </div>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={report.goalBreakdown}
-                    layout="vertical"
-                    margin={{ top: 5, right: 24, left: 20, bottom: 5 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      stroke="#E9E2D7"
-                      horizontal={false}
-                    />
-                    <XAxis
-                      type="number"
-                      domain={[0, 100]}
-                      tick={{ fill: '#858078', fontSize: 12 }}
-                      unit="%"
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="title"
-                      width={130}
-                      tick={{ fill: '#34342F', fontSize: 12 }}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E9E2D7',
-                        borderRadius: '12px',
-                        fontSize: '12px',
-                      }}
-                    />
-                    <Bar
-                      dataKey="progress"
-                      name="Progress (%)"
-                      fill="#B69C7C"
-                      radius={[0, 6, 6, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </section>
-          )}
-        </div>
+        <Suspense fallback={<SkeletonBlock className="h-80 rounded-2xl" />}>
+          <WeeklyReport report={report} summary={summary} />
+        </Suspense>
       )}
     </div>
   );

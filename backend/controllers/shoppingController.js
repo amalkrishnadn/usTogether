@@ -116,7 +116,7 @@ export async function updateShoppingItem(req, res, next) {
       }
       const saved = await ShoppingItem.findOneAndUpdate({ ...scope, revision: current.revision }, {
         $set: patch, $inc: { revision: 1 },
-      }, { new: true, runValidators: true }).lean();
+      }, { returnDocument: 'after', runValidators: true }).lean();
       if (!saved) continue;
       const item = publicItem(saved);
       emitWorkspaceEvent(req.workspaceId, 'shopping:changed', { action: 'upsert', item });

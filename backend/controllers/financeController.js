@@ -109,7 +109,7 @@ export async function updateExpense(req, res, next) {
     if (data.error) return badRequest(res, data.error);
     const expense = await modelsFor(req).Expense.findOneAndUpdate(
       { _id: req.params.id, ...scopeFor(req) },
-      { $set: { ...data, updatedBy: req.user._id } }, { new: true, runValidators: true },
+      { $set: { ...data, updatedBy: req.user._id } }, { returnDocument: 'after', runValidators: true },
     );
     if (!expense) return missing(res);
     await recordChange(req, 'updated', expense._id);
@@ -136,10 +136,10 @@ export async function setBudget(req, res, next) {
     const update = { $set: { amountPaise, updatedBy: req.user._id }, $setOnInsert: { ...scopeFor(req), createdBy: req.user._id } };
     let budget;
     try {
-      budget = await modelsFor(req).Budget.findOneAndUpdate(scope, update, { upsert: true, new: true, runValidators: true });
+      budget = await modelsFor(req).Budget.findOneAndUpdate(scope, update, { upsert: true, returnDocument: 'after', runValidators: true });
     } catch (err) {
       if (err.code !== 11000) throw err;
-      budget = await modelsFor(req).Budget.findOneAndUpdate(scope, update, { new: true, runValidators: true });
+      budget = await modelsFor(req).Budget.findOneAndUpdate(scope, update, { returnDocument: 'after', runValidators: true });
       if (!budget) throw err;
     }
     await recordChange(req, 'updated', budget._id);
@@ -175,7 +175,7 @@ export async function updateSavingsGoal(req, res, next) {
     if (data.error) return badRequest(res, data.error);
     const goal = await modelsFor(req).SavingsGoal.findOneAndUpdate(
       { _id: req.params.id, ...scopeFor(req) },
-      { $set: { ...data, updatedBy: req.user._id } }, { new: true, runValidators: true },
+      { $set: { ...data, updatedBy: req.user._id } }, { returnDocument: 'after', runValidators: true },
     );
     if (!goal) return missing(res);
     await recordChange(req, 'updated', goal._id);
@@ -192,7 +192,7 @@ export async function contributeSavings(req, res, next) {
     // The amount guard is on the atomic update, so concurrent additions/removals cannot underflow/overflow.
     const goal = await modelsFor(req).SavingsGoal.findOneAndUpdate(
       { ...scope, savedPaise: direction === 'add' ? { $lte: MAX_AMOUNT_PAISE - amountPaise } : { $gte: amountPaise } },
-      { $inc: { savedPaise: delta }, $set: { updatedBy: req.user._id } }, { new: true },
+      { $inc: { savedPaise: delta }, $set: { updatedBy: req.user._id } }, { returnDocument: 'after' },
     );
     if (!goal) {
       if (!await modelsFor(req).SavingsGoal.exists(scope)) return missing(res);

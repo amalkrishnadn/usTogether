@@ -11,7 +11,7 @@ export function SkeletonBlock({ className = '' }) {
 
 export function PageLoadingSkeleton() {
   return (
-    <div className="min-h-screen bg-linen p-6 md:p-10">
+    <main aria-busy="true" aria-label="Loading UsTogether" className="min-h-screen bg-linen p-6 md:p-10">
       <div className="mx-auto max-w-6xl space-y-6">
         <NewYearWelcome loading />
         <div className="flex items-center justify-between">
@@ -28,6 +28,6 @@ export function PageLoadingSkeleton() {
         </div>
         <SkeletonBlock className="h-64 w-full rounded-2xl" />
       </div>
-    </div>
+    </main>
   );
 }

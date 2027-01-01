@@ -24,7 +24,7 @@ export default function Header({ onOpenMobileMenu, title }) {
 
   return (
     <header className={`sticky top-0 z-30 border-b border-sand bg-linen/90 backdrop-blur-md ${newYearSeason() ? 'new-year-header' : ''}`}>
-      <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="flex h-16 items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -47,7 +47,7 @@ export default function Header({ onOpenMobileMenu, title }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <NotificationBell />
 
           <Link
@@ -55,6 +55,7 @@ export default function Header({ onOpenMobileMenu, title }) {
             className="flex items-center gap-2.5 rounded-xl border border-sand bg-surface px-2.5 py-1.5 hover:border-taupe/50 transition-colors"
           >
             <Avatar name={user?.name} src={user?.avatar} size="xs" />
+            <span className="sr-only">Profile</span>
             <span className="hidden md:inline text-sm font-medium text-ink">
               {user?.name?.split(' ')[0]}
             </span>
@@ -64,6 +65,7 @@ export default function Header({ onOpenMobileMenu, title }) {
             type="button"
             onClick={handleLogout}
             title="Sign out"
+            aria-label="Sign out"
             className="flex h-10 items-center gap-2 rounded-xl border border-sand bg-surface px-3 text-xs font-medium text-muted hover:text-ink hover:border-taupe/50 transition-colors"
           >
             <LogOut className="h-4 w-4" />

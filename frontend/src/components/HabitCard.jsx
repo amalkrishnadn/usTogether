@@ -123,7 +123,7 @@ export default function HabitCard({
                   className={`flex h-6 w-6 items-center justify-center rounded-lg border text-[10px] font-medium transition-colors ${
                     day.completed
                       ? 'border-taupe bg-taupe-light text-ink'
-                      : 'border-sand bg-linen/70 text-muted/70'
+                      : 'border-sand bg-linen/70 text-muted'
                   }`}
                 >
                   {format(parseISO(day.dateKey), 'EEEEE')}

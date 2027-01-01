@@ -99,7 +99,9 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use('/api', apiLimiter);
-app.use('/api/auth', authLimiter);
+// Only credential attempts consume the tighter authentication budget.
+// Session reads/profile/logout still use the general API limiter.
+app.use(['/api/auth/login', '/api/auth/register', '/api/auth/password'], authLimiter);
 
 // Health check
 app.get('/api/health', (_req, res) => {

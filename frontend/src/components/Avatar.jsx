@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 export default function Avatar({ name = '', src = '', size = 'md', tone = 'taupe' }) {
-  const initials = name
+  const [failedSrc, setFailedSrc] = useState(null);
+  const initials = (name || '')
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
@@ -19,11 +22,13 @@ export default function Avatar({ name = '', src = '', size = 'md', tone = 'taupe
       ? 'bg-blush-light text-ink border-blush/40'
       : 'bg-taupe-light text-ink border-sand';
 
-  if (src) {
+  if (src && failedSrc !== src) {
     return (
       <img
         src={src}
         alt={name}
+        loading="lazy"
+        onError={() => setFailedSrc(src)}
         className={`${sizeClasses[size]} rounded-full object-cover border border-sand shrink-0`}
       />
     );

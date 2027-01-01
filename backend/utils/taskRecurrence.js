@@ -91,7 +91,7 @@ export async function materializeRecurringTasks(workspaceId, dateKey, now = new 
       }, { $set: {
         pendingOccurrence: { dueDate: due, template: seriesTemplate(series) },
         nextDueDate: nextOccurrence(due, series.frequency, series.anchorDay),
-      }, $inc: { revision: 1 } }, { new: true, runValidators: true }).lean();
+      }, $inc: { revision: 1 } }, { returnDocument: 'after', runValidators: true }).lean();
       if (!series) continue;
     }
     const { dueDate: due, template } = series.pendingOccurrence;

@@ -536,7 +536,7 @@ export const stopRepeatSeries = async (req, res, next) => {
     const series = await TaskRepeatSeries.findOneAndUpdate(
       { _id: req.params.id, workspaceId: req.workspaceId, active: true },
       { $set: { active: false }, $inc: { revision: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!series) return res.status(404).json({ success: false, message: 'Repeat series not found.' });
     emitSeriesChange(req.workspaceId);

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Loader2, X } from 'lucide-react';
 import MemberSelector, {
   getScopeFromMemberIds,
@@ -25,7 +26,7 @@ export default function HabitModal({
   });
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setError('');
     if (habit) {
@@ -45,8 +46,9 @@ export default function HabitModal({
         scope: partner ? 'both' : 'me',
       });
     }
-  }, [isOpen, habit, user, partner]);
+  }, [isOpen, habit, user?._id, partner?._id]);
 
+  const dialogRef = useDialogFocus(isOpen, onClose, saving);
   if (!isOpen) return null;
 
   const handleSubmit = (e) => {
@@ -67,15 +69,18 @@ export default function HabitModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 !m-0 z-50 flex justify-end">
       <div
         className="fixed inset-0 bg-ink/30 backdrop-blur-[1px]"
         onClick={saving ? undefined : onClose}
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-label="Habit editor"
         className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-sand bg-surface shadow-elevated"
       >
         <div className="flex items-center justify-between border-b border-sand px-6 py-5">
@@ -101,7 +106,7 @@ export default function HabitModal({
         <form
           id="habit-modal-form"
           onSubmit={handleSubmit}
-          className="flex-1 space-y-5 overflow-y-auto px-6 py-6"
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6"
         >
           {error && (
             <div className="rounded-xl border border-blush/60 bg-blush-light px-4 py-3 text-sm text-ink">
@@ -126,7 +131,6 @@ export default function HabitModal({
                 setForm((p) => ({ ...p, title: e.target.value }));
               }}
               className="input-field"
-              autoFocus
               required
             />
           </div>

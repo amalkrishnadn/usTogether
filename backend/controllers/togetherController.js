@@ -58,13 +58,13 @@ export const saveCheckin = async (req, res, next) => {
     let created = false;
     try {
       result = await Checkin.findOneAndUpdate(scope, { $set: change }, {
-        new: true, upsert: true, runValidators: true, includeResultMetadata: true,
+        returnDocument: 'after', upsert: true, runValidators: true, includeResultMetadata: true,
       });
       created = !result.lastErrorObject.updatedExisting;
       result = result.value;
     } catch (err) {
       if (err.code !== 11000) throw err;
-      result = await Checkin.findOneAndUpdate(scope, { $set: change }, { new: true, runValidators: true });
+      result = await Checkin.findOneAndUpdate(scope, { $set: change }, { returnDocument: 'after', runValidators: true });
       if (!result) throw err;
     }
     await result.populate('author', memberFields);
@@ -119,7 +119,7 @@ export const updateMemory = async (req, res, next) => {
     if (!validMemory(req.body)) return bad(res, 'Add a title (up to 100 characters), date, category, and optional note (up to 1,500 characters).');
     const memory = await Memory.findOneAndUpdate({ workspaceId: req.workspaceId, _id: req.params.id }, {
       $set: { ...memoryFields(req.body), updatedBy: req.user._id },
-    }, { new: true, runValidators: true }).populate('createdBy updatedBy', memberFields);
+    }, { returnDocument: 'after', runValidators: true }).populate('createdBy updatedBy', memberFields);
     if (!memory) return missing(res, 'Memory not found in your workspace.');
     await logChange(req, 'memory', 'updated', memory._id, `${actor(req)} updated a memory in your timeline.`);
     return res.json({ success: true, memory });

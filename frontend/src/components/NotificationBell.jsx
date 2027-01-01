@@ -26,8 +26,15 @@ export default function NotificationBell() {
         setOpen(false);
       }
     };
+    const onKey = (event) => {
+      if (event.key === 'Escape' && containerRef.current?.contains(document.activeElement)) {
+        setOpen(false);
+        containerRef.current.querySelector('button')?.focus();
+      }
+    };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', handleOutsideClick); document.removeEventListener('keydown', onKey); };
   }, []);
 
   const handleNotificationClick = async (item) => {
@@ -85,7 +92,7 @@ export default function NotificationBell() {
             </button>
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-sand/70">
+          <div className="max-h-[min(20rem,calc(100dvh-12rem))] overflow-y-auto divide-y divide-sand/70">
             {notifications.length === 0 ? (
               <div className="px-4 py-10 text-center text-xs text-muted">
                 No notifications yet. Your partner’s task, calendar, goal, habit and shared-space updates, plus reminders, will appear here.
@@ -114,7 +121,7 @@ export default function NotificationBell() {
                     <p className="mt-0.5 text-xs text-muted leading-relaxed">
                       {item.message}
                     </p>
-                    <p className="mt-1 text-[10px] text-muted/80">
+                    <p className="mt-1 text-[10px] text-muted">
                       {formatRelativeTime(item.createdAt)}
                     </p>
                   </button>

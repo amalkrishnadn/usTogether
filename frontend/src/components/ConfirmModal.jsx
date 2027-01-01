@@ -1,4 +1,5 @@
 import { AlertTriangle, Loader2, X } from 'lucide-react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 
 export default function ConfirmModal({
   isOpen,
@@ -10,19 +11,24 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }) {
+  const dialogRef = useDialogFocus(isOpen, onCancel, loading, 'button');
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 !m-0 z-50 flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-ink/35 backdrop-blur-[1px]"
         onClick={loading ? undefined : onCancel}
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
+        aria-label={title}
+        aria-describedby="confirm-description"
         aria-modal="true"
-        className="relative z-10 w-full max-w-md card-base p-6 shadow-elevated"
+        className="relative z-10 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto card-base p-6 shadow-elevated"
       >
         <button
           type="button"
@@ -40,7 +46,7 @@ export default function ConfirmModal({
           </div>
           <div className="min-w-0 flex-1 pr-4">
             <h3 className="font-serif text-xl text-ink">{title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            <p id="confirm-description" className="mt-1.5 text-sm leading-relaxed text-muted">
               {message}
             </p>
           </div>

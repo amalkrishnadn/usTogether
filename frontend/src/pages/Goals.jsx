@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Flame, Plus, Target } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -36,23 +36,27 @@ export default function Goals() {
   const [goalToDelete, setGoalToDelete] = useState(null);
   const [deletingGoal, setDeletingGoal] = useState(false);
 
+  const readVersion = useRef(0);
   const fetchGoals = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
       const data = await GoalAPI.getGoals({
         type: typeFilter,
         status: statusFilter,
       });
+      if (version !== readVersion.current) return;
       setGoals(data.goals || []);
       if (data.summary) setSummary(data.summary);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Could not load goals'));
+      if (version === readVersion.current) toast.error(getErrorMessage(err, 'Could not load goals'));
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   }, [typeFilter, statusFilter]);
 
   useEffect(() => {
     fetchGoals();
+    return () => { readVersion.current++; };
   }, [fetchGoals]);
 
   useEffect(() => {
