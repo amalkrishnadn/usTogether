@@ -3,6 +3,7 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  markSectionRead,
   deleteNotification,
 } from '../controllers/notificationController.js';
 import { protect } from '../middleware/jwtMiddleware.js';
@@ -14,6 +15,7 @@ router.use(protect, requireWorkspace);
 
 router.get('/', getNotifications);
 router.put('/read-all', markAllNotificationsRead);
+router.put('/read-section', markSectionRead);
 router.put('/:id/read', markNotificationRead);
 router.delete('/:id', deleteNotification);
 

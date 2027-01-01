@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useLocation } from 'react-router-dom';
 import { NotificationAPI } from '../services/NotificationAPI';
-import { EMPTY_NOTIFICATION_STATE, normalizeNotifications, withNotification, withoutUnread } from '../utils/notificationUtils';
+import { EMPTY_NOTIFICATION_STATE, normalizeNotifications, withNotification, withoutUnread, visitedSection, isSelfNotification, notificationSection } from '../utils/notificationUtils';
 
 export function useNotifications(user, socket) {
   const scope = user?._id && user?.workspaceId ? user._id + ':' + user.workspaceId : null;
+  const location = useLocation();
+  const section = visitedSection(location.pathname);
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const [state, setState] = useState({ scope: null, ...EMPTY_NOTIFICATION_STATE });
   const seen = useRef(new Set());
   const activeRead = useRef(null);
   const refreshTimer = useRef(null);
-  const socketRef = useRef(socket);
-  socketRef.current = socket;
 
   const refreshNotifications = useCallback(async function refresh() {
     if (!scope || scopeRef.current !== scope) return;
@@ -56,11 +59,9 @@ export function useNotifications(user, socket) {
     const onFocus = () => { if (document.visibilityState === 'visible') scheduleRefresh(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
-    let lastDay = new Date().toDateString();
+    // Even a connected polling socket can miss an event; reconcile with the database.
     const fallback = setInterval(() => {
-      const day = new Date().toDateString();
-      if (document.visibilityState === 'visible' && (day !== lastDay || !socketRef.current?.connected)) scheduleRefresh();
-      if (document.visibilityState === 'visible') lastDay = day;
+      if (document.visibilityState === 'visible') scheduleRefresh();
     }, 60000);
     return () => {
       clearTimeout(refreshTimer.current);
@@ -74,12 +75,17 @@ export function useNotifications(user, socket) {
   useEffect(() => {
     if (!socket || !scope) return;
     const onNew = (item) => {
-      if (scopeRef.current !== scope || !item?._id || seen.current.has(item._id)) return;
+      if (scopeRef.current !== scope || !item?._id || seen.current.has(item._id) || isSelfNotification(item, user?._id)) return;
+      if (String(item.workspaceId?._id || item.workspaceId) !== String(user.workspaceId) || String(item.recipient?._id || item.recipient) !== String(user._id)) return;
       seen.current.add(item._id);
       setState(prev => ({ scope, ...withNotification(prev.scope === scope ? prev : EMPTY_NOTIFICATION_STATE, item) }));
       // Reconcile all counts with the durable server record (including >50 unread).
       scheduleRefresh();
-      toast(item.message, { icon: '🔔' });
+      // Mobile gets one grouped native alert instead of a burst of foreground toasts.
+      const mobile = window.matchMedia('(pointer: coarse), (max-width: 767px)').matches;
+      if (!mobile && document.visibilityState === 'visible' && sectionRef.current !== notificationSection(item)) {
+        toast(item.message, { icon: '🔔', id: 'partner-notification' });
+      }
       // Native alerts are delivered only through opt-in Web Push (generic lock-screen text).
     };
     socket.on('notification:new', onNew);
@@ -91,8 +97,30 @@ export function useNotifications(user, socket) {
       socket.off('notification:changed', scheduleRefresh);
       socket.off('connect', scheduleRefresh);
     };
-  }, [socket, scope, scheduleRefresh]);
+  }, [socket, scope, scheduleRefresh, user?._id, user?.workspaceId]);
 
+  // Visiting an active section clears its unread group server-side, including
+  // notifications that arrive while the section is open. Hidden tabs do not read.
+  const activeCount = state.scope === scope && section ? state.unreadBySection[section] || 0 : 0;
+  useEffect(() => {
+    if (!scope || !section || !activeCount) return;
+    let cancelled = false;
+    let timer;
+    const visit = async () => {
+      if (cancelled || scopeRef.current !== scope || sectionRef.current !== section || document.visibilityState !== 'visible') return;
+      try {
+        await NotificationAPI.markSectionRead(section);
+        if (!cancelled) scheduleRefresh();
+      } catch {
+        if (!cancelled) timer = setTimeout(visit, 5000);
+      }
+    };
+    // A short debounce coalesces bursts and avoids repeated writes during navigation.
+    timer = setTimeout(visit, 100);
+    const focus = () => { clearTimeout(timer); timer = setTimeout(visit, 100); };
+    document.addEventListener('visibilitychange', focus);
+    return () => { cancelled = true; clearTimeout(timer); document.removeEventListener('visibilitychange', focus); };
+  }, [scope, section, activeCount, state.notifications, scheduleRefresh]);
   const applyReadChange = (fn) => {
     if (scopeRef.current !== scope) return;
     setState(prev => prev.scope === scope ? { scope, ...fn(prev) } : prev);

@@ -38,3 +38,12 @@ export function summarizeUnread(groups) {
   }
   return { unreadCount, unreadBySection };
 }
+
+// The section endpoint uses exactly the same group boundaries as the sidebar.
+export function sectionFilter(section) {
+  const entityTypes = Object.keys(ROUTES).filter(type => notificationSection(type, ROUTES[type]) === section);
+  if (section === '/dashboard') return { entityType: 'workspace', link: '/dashboard' };
+  if (section === '/settings') return { entityType: 'workspace', link: { $ne: '/dashboard' } };
+  if (section === '/activity') return { entityType: { $nin: [...Object.keys(ROUTES), 'workspace'] } };
+  return entityTypes.length ? { entityType: { $in: entityTypes } } : null;
+}

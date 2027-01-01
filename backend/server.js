@@ -38,6 +38,7 @@ import shoppingRoutes from './routes/shoppingRoutes.js';
 import recapRoutes from './routes/recapRoutes.js';
 import pushRoutes from './routes/pushRoutes.js';
 import { initSocket } from './sockets/socket.js';
+import { startPushBatchWorker } from './utils/pushBatch.js';
 import { sanitizeRequest } from './middleware/sanitizeMiddleware.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 
@@ -151,6 +152,7 @@ app.use(errorHandler);
 // Socket.IO initialization
 initSocket(server, CLIENT_URL);
 
+let stopPushWorker = () => {};
 const startServer = async () => {
   if (!process.env.MONGO_URI || !process.env.JWT_SECRET) {
     console.error('Missing required MONGO_URI or JWT_SECRET in environment.');
@@ -159,10 +161,10 @@ const startServer = async () => {
 
   await connectDB();
   await Promise.all([
-    Workspace.syncIndexes(),
-    Task.syncIndexes(),
-    HabitLog.syncIndexes(),
-    Notification.syncIndexes(),
+    Workspace.init(),
+    Task.init(),
+    HabitLog.init(),
+    Notification.init(),
     // Initialize indexes on new collections before accepting writes. No
     // migrations or data backfills; existing record schemas stay compatible.
     Checkin.init(), Memory.init(), ShoppingItem.init(), PushSubscription.init(),
@@ -172,11 +174,13 @@ const startServer = async () => {
 
   server.listen(PORT, () => {
     console.log(`UsTogether server listening on port ${PORT}`);
+    stopPushWorker = startPushBatchWorker();
   });
 };
 
 const shutdown = async (signal) => {
   console.log(`${signal} received. Closing server...`);
+  stopPushWorker();
   server.close(async () => {
     await mongoose.connection.close();
     process.exit(0);

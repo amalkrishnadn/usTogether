@@ -43,12 +43,19 @@ self.addEventListener('fetch', (event) => {
 
 // Opt-in phone alerts deliberately contain no private workspace information.
 self.addEventListener('push', (event) => {
-  let id;
-  try { id = event.data?.json()?.notificationId; } catch { /* generic alert */ }
+  let id, counts;
+  try { const data = event.data?.json(); id = data?.notificationId; counts = data?.counts; } catch { /* generic alert */ }
+  const labels = { task: 'task', event: 'calendar', goal: 'goal', habit: 'habit', note: 'note', bucket: 'bucket list', wishlist: 'wishlist', workspace: 'workspace', checkin: 'check-in', memory: 'memory', finance: 'budget', shopping: 'shopping', other: 'other' };
+  const groups = Object.entries(labels).flatMap(([type, label]) => {
+    const count = counts?.[type];
+    return Number.isSafeInteger(count) && count > 0 && count <= 100000 ? [`${count} ${label} update${count === 1 ? '' : 's'}`] : [];
+  });
+  const body = groups.length ? `${groups.join(', ')}. Open UsTogether to see the details.`
+    : 'You have a new update in UsTogether. Open the app to see it.';
   const tag = typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)
     ? `ustogether-${id}` : 'ustogether-update';
   event.waitUntil(self.registration.showNotification('UsTogether', {
-    body: 'You have a new update in UsTogether. Open the app to see it.',
+    body,
     icon: '/icons/icon-192.png',
     tag,
     // Never use arbitrary payload URLs or notification text from the server.

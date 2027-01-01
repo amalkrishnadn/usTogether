@@ -54,3 +54,13 @@ test('worker focuses same-origin client without navigating or opening another wi
   assert.equal(w.focused(), 'https://ustogether.test/tasks');
   assert.equal(w.opened(), undefined);
 });
+
+test('worker groups allowed categories in one lock-screen message without revealing private text', async () => {
+  const w = worker();
+  await w.dispatch('push', { data: { json: () => ({
+    notificationId: 'b'.repeat(24), counts: { task: 3, habit: 2, other: 'private', arbitrary: 99 }, body:'private title',
+  }) } });
+  const [, options] = w.notification();
+  assert.equal(options.body, '3 task updates, 2 habit updates. Open UsTogether to see the details.');
+  assert.equal(options.tag, 'ustogether-' + 'b'.repeat(24));
+});

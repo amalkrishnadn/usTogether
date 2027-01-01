@@ -14,8 +14,17 @@ export const AuthAPI = {
     return data;
   },
   getMe: async () => {
-    const { data } = await api.get('/auth/me');
-    return data;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { data } = await api.get('/auth/me');
+        if (!data?.success || !data.user) throw new Error('Invalid session response');
+        return data;
+      } catch (error) {
+        const status = error?.response?.status;
+        if (attempt || (status && ![502, 503, 504].includes(status))) throw error;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+    }
   },
   updateProfile: async (payload) => {
     const { data } = await api.put('/auth/profile', payload);

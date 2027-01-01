@@ -63,6 +63,7 @@ const notificationSchema = new mongoose.Schema(
       index: true,
     },
     dismissedAt: { type: Date },
+    pushPending: { type: Boolean, select: false },
     dedupeKey: {
       type: String,
       trim: true,
@@ -74,6 +75,7 @@ const notificationSchema = new mongoose.Schema(
 );
 
 notificationSchema.index({ workspaceId: 1, recipient: 1, createdAt: -1 });
+notificationSchema.index({ pushPending: 1, createdAt: 1 }, { partialFilterExpression: { pushPending: true } });
 notificationSchema.index(
   { dedupeKey: 1 },
   {

@@ -27,3 +27,11 @@ test('New entities aggregate into their correct sidebar badge groups', () => {
     { _id: { entityType: 'finance' }, count: 3 }, { _id: { entityType: 'shopping' }, count: 4 },
   ]), { unreadCount: 10, unreadBySection: { '/together': 3, '/finance': 3, '/shopping': 4 } });
 });
+
+test('section read filters match sidebar groups and reject unknown routes', async () => {
+  const { sectionFilter } = await import('../utils/notificationSections.js');
+  assert.deepEqual(sectionFilter('/goals'), {entityType: {$in: ['goal','habit']}});
+  assert.deepEqual(sectionFilter('/our-space'), {entityType: {$in: ['note','bucket','wishlist']}});
+  assert.deepEqual(sectionFilter('/dashboard'), {entityType: 'workspace', link: '/dashboard'});
+  assert.equal(sectionFilter('/not-a-section'), null);
+});

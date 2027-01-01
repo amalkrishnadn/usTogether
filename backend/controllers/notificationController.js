@@ -1,6 +1,6 @@
 import Notification from '../models/notificationModel.js';
 import { syncUpcomingReminders } from '../utils/createNotification.js';
-import { summarizeUnread } from '../utils/notificationSections.js';
+import { summarizeUnread, sectionFilter } from '../utils/notificationSections.js';
 import { getIO } from '../sockets/socket.js';
 
 const notifyChanged = (userId) => getIO()?.to(`user:${userId}`).emit('notification:changed');
@@ -15,6 +15,7 @@ export const getNotifications = async (req, res, next) => {
     const filter = {
       workspaceId: req.workspaceId,
       recipient: req.user._id,
+      actor: { $ne: req.user._id },
       dismissedAt: { $exists: false },
     };
 
@@ -23,7 +24,7 @@ export const getNotifications = async (req, res, next) => {
     const [result] = await Notification.aggregate([
       { $match: filter },
       { $facet: {
-        items: [{ $sort: { isRead: 1, createdAt: -1, _id: -1 } }, { $limit: 50 }],
+        items: [{ $project: { pushPending: 0 } }, { $sort: { isRead: 1, createdAt: -1, _id: -1 } }, { $limit: 50 }],
         counts: [{ $match: { isRead: false } }, { $group: { _id: { entityType: '$entityType', link: '$link' }, count: { $sum: 1 } } }],
       } },
     ]);
@@ -121,4 +122,18 @@ export const deleteNotification = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+// A section visit acknowledges every unread entry in that group, not just the 50 visible in the bell.
+export const markSectionRead = async (req, res, next) => {
+  try {
+    const section = sectionFilter(req.body?.section);
+    if (!section) return res.status(400).json({ success: false, message: 'Invalid notification section.' });
+    const result = await Notification.updateMany({
+      workspaceId: req.workspaceId, recipient: req.user._id, actor: { $ne: req.user._id },
+      isRead: false, dismissedAt: { $exists: false }, ...section,
+    }, { $set: { isRead: true } });
+    if (result.modifiedCount) notifyChanged(req.user._id);
+    return res.json({ success: true, marked: result.modifiedCount });
+  } catch (error) { next(error); }
 };

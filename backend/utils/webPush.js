@@ -4,7 +4,6 @@ import PushSubscription from '../models/pushSubscriptionModel.js';
 
 export const MAX_DEVICES = 10;
 const PRIVATE_BODY = 'You have a new update in UsTogether. Open the app to see it.';
-const MAX_QUEUED = 100;
 
 // Push endpoints are capability URLs supplied by the browser. Never send requests to
 // arbitrary URLs from the client, and only use direct HTTPS (web-push does not follow redirects).
@@ -64,27 +63,29 @@ export function getVapidConfig(env = process.env) {
   return { publicKey, privateKey, subject };
 }
 
-export function genericPushPayload(notificationId) {
+export function genericPushPayload(notificationId, counts) {
   const id = String(notificationId || '');
   return JSON.stringify({
     // Do not include partner names, task names, moods, due dates or text.
     title: 'UsTogether',
     body: PRIVATE_BODY,
     notificationId: /^[a-f0-9]{24}$/i.test(id) ? id : undefined,
+    ...(counts && { counts }),
   });
 }
 
 // Dependency injection permits delivery tests with no real network calls or accounts.
-export async function deliverPushNotification({ workspaceId, recipient, notificationId }, {
+export async function deliverPushNotification({ workspaceId, recipient, notificationId, counts }, {
   subscriptionStore = PushSubscription,
   send = sendNotification,
   config = getVapidConfig(),
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
 } = {}) {
   if (!config || !workspaceId || !recipient) return;
   const records = await subscriptionStore.find({
     workspaceId, userId: recipient, vapidPublicKey: config.publicKey,
   }).limit(MAX_DEVICES).lean();
-  const payload = genericPushPayload(notificationId);
+  const payload = genericPushPayload(notificationId, counts);
   await Promise.allSettled(records.map(async (record) => {
     // Defense in depth: validate again, even for stored records.
     const subscription = validatePushSubscription({
@@ -92,49 +93,36 @@ export async function deliverPushNotification({ workspaceId, recipient, notifica
       keys: { p256dh: record.p256dh, auth: record.auth },
     });
     if (!subscription) return;
-    try {
-      await send({
-        endpoint: subscription.endpoint,
-        keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-      }, payload, {
-        vapidDetails: config,
-        contentEncoding: 'aes128gcm',
-        TTL: 3600,
-        urgency: 'normal',
-        timeout: 7000,
-      });
-    } catch (error) {
-      // 404/410 are expired subscriptions; condition on current owner, endpoint
-      // and key so a newer registration cannot be accidentally deleted.
-      if (error?.statusCode === 404 || error?.statusCode === 410) {
-        await subscriptionStore.deleteOne({
-          _id: record._id, workspaceId, userId: recipient,
-          endpoint: record.endpoint, vapidPublicKey: config.publicKey,
-          p256dh: record.p256dh, auth: record.auth,
+    // Retry a transient delivery once per device; successful devices are not
+    // resent. Stable tags replace duplicates if acceptance was ambiguous.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await send({
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+        }, payload, {
+          vapidDetails: config,
+          contentEncoding: 'aes128gcm',
+          TTL: 3600,
+          urgency: 'normal',
+          timeout: 7000,
         });
+        return;
+      } catch (error) {
+        if (error?.statusCode === 404 || error?.statusCode === 410) {
+          await subscriptionStore.deleteOne({
+            _id: record._id, workspaceId, userId: recipient,
+            endpoint: record.endpoint, vapidPublicKey: config.publicKey,
+            p256dh: record.p256dh, auth: record.auth,
+          });
+          return;
+        }
+        if (attempt === 0 && (!error?.statusCode || error.statusCode >= 500)) {
+          await sleep(1500);
+          continue;
+        }
+        return;
       }
-      // A transient provider failure must not impact notification creation.
-      // Never log the endpoint, encryption keys or provider body.
     }
   }));
-}
-
-// Delivery is best effort and never delays a task/CRUD response. In-app notification
-// remains durable if the process exits, provider is unavailable, or queue is full.
-const jobs = [];
-let running = 0;
-const parallel = 2;
-function drain() {
-  while (jobs.length && running < parallel) {
-    running += 1;
-    const job = jobs.shift();
-    deliverPushNotification(job)
-      .catch(() => { /* In-app notification already saved. */ })
-      .finally(() => { running -= 1; drain(); });
-  }
-}
-export function enqueuePushNotification(job) {
-  if (!getVapidConfig() || jobs.length >= MAX_QUEUED) return;
-  jobs.push(job);
-  drain();
 }

@@ -3,7 +3,7 @@ import Task from '../models/taskModel.js';
 import Event from '../models/eventModel.js';
 import { getIO } from '../sockets/socket.js';
 import { getTodayDateKey } from './workspaceHelpers.js';
-import { enqueuePushNotification } from './webPush.js';
+import { getVapidConfig } from './webPush.js';
 import { materializeRecurringTasks, recurrenceReferenceDate } from './taskRecurrence.js';
 import { dateKeyInZone, relationshipCalendar, milestoneLabel } from './relationshipCalendar.js';
 
@@ -25,6 +25,8 @@ export const createNotification = async ({
 }) => {
   try {
     if (!workspaceId || !recipient || !title || !message) return null;
+    // System reminders have no actor. User-generated events must never notify themselves.
+    if (actor && String(actor._id || actor) === String(recipient._id || recipient)) return null;
 
     const payload = {
       workspaceId,
@@ -36,13 +38,12 @@ export const createNotification = async ({
       entityType,
       entityId,
       link,
+      ...(getVapidConfig() ? { pushPending: true } : {}),
     };
     if (dedupeKey) payload.dedupeKey = dedupeKey;
 
     const notification = await Notification.create(payload);
-    // Durable in-app notification is the source of truth; push is an opt-in,
-    // privacy-safe delivery signal for this recipient only.
-    enqueuePushNotification({ workspaceId, recipient, notificationId: notification._id });
+    // The durable push worker batches pending records; no network send on CRUD.
     const populated = await notification.populate(
       'actor',
       'name email avatar'
@@ -52,7 +53,7 @@ export const createNotification = async ({
     if (io && populated) {
       io.to(`user:${recipient.toString()}`).emit(
         'notification:new',
-        populated
+        (() => { const item = populated.toObject(); delete item.pushPending; return item; })()
       );
     }
 

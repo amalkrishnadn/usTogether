@@ -10,6 +10,10 @@ export const NotificationAPI = {
     const { data } = await api.put(`/notifications/${id}/read`);
     return data;
   },
+  markSectionRead: async (section) => {
+    const { data } = await api.put('/notifications/read-section', { section });
+    return data;
+  },
   markAllAsRead: async () => {
     const { data } = await api.put('/notifications/read-all');
     return data;

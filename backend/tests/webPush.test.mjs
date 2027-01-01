@@ -73,7 +73,7 @@ test('mock delivery filters workspace, user and matching VAPID key; sends generi
     deleteOne: async filter => removed.push(filter),
   };
   await deliverPushNotification({ workspaceId, recipient, notificationId }, {
-    subscriptionStore: store, config,
+    subscriptionStore: store, config, sleep: async () => {},
     send: async (target, payload, options) => {
       sends.push(target.endpoint);
       assert.deepEqual(JSON.parse(payload), {
@@ -84,7 +84,7 @@ test('mock delivery filters workspace, user and matching VAPID key; sends generi
       if (target.endpoint.endsWith('-temp')) throw { statusCode: 503 };
     },
   });
-  assert.deepEqual(sends.sort(), [endpoint, endpoint + '-expired', endpoint + '-temp'].sort());
+  assert.deepEqual(sends.sort(), [endpoint, endpoint + '-expired', endpoint + '-temp', endpoint + '-temp'].sort());
   assert.equal(removed.length, 1);
   assert.equal(removed[0]._id, 'expired');
   assert.equal(removed[0].workspaceId, workspaceId);

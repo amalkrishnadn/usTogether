@@ -38,3 +38,14 @@ test('New shared-feature notifications link to their exact tabs and badge groups
     assert.equal(notificationDestination(item), dest);
   }
 });
+
+test('section visits normalize trailing slashes and self events cannot masquerade as partner events', async () => {
+ const { visitedSection, isSelfNotification } = await import('../src/utils/notificationUtils.js');
+ assert.equal(visitedSection('/habits/'), '/goals');
+ assert.equal(visitedSection('/tasks/'), '/tasks');
+ assert.equal(visitedSection('/login'), null);
+ assert.equal(isSelfNotification({actor:{_id:'a'}},'a'), true);
+ assert.equal(isSelfNotification({actor:'a'},'a'), true);
+ assert.equal(isSelfNotification({actor:'b'},'a'), false);
+ assert.equal(isSelfNotification({actor:null},'a'), false);
+});

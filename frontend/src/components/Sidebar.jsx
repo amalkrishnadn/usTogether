@@ -86,8 +86,8 @@ export default function Sidebar({ onNavigate }) {
       <nav className="mt-5 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1 pr-1">
         {NAV_ITEMS.map((item) => {
           const Icon = ICON_MAP[item.icon] || LayoutDashboard;
-          const count = unreadBySection[item.path] || 0;
           const habitActive = item.path === '/goals' && location.pathname === '/habits';
+          const count = (location.pathname === item.path || habitActive) ? 0 : (unreadBySection[item.path] || 0);
           return (
             <NavLink
               key={item.path}

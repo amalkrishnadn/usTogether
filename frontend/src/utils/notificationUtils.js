@@ -57,3 +57,13 @@ export function normalizeNotifications(data) {
   }
   return { notifications, unreadCount: data.unreadCount || 0, unreadBySection: data.unreadBySection || fallback };
 }
+
+export function visitedSection(pathname) {
+  const route = pathname?.replace(/\/+$/, '');
+  const section = route === '/habits' ? '/goals' : route;
+  return ['/dashboard','/tasks','/calendar','/goals','/our-space','/together','/finance','/shopping','/activity','/settings'].includes(section) ? section : null;
+}
+export function isSelfNotification(item, userId) {
+  const actor = item?.actor?._id || item?.actor;
+  return Boolean(actor && userId && String(actor) === String(userId));
+}
